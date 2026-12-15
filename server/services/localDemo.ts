@@ -4,7 +4,7 @@ export const localDemoAccounts = [
 ];
 
 export function isLocalDemoEnabled() {
-  return process.env.NODE_ENV !== 'production' && !process.env.DATABASE_URL;
+  return process.env.DEMO_MODE === 'true' || (process.env.NODE_ENV !== 'production' && !process.env.DATABASE_URL);
 }
 
 export function getLocalDemoAccountById(id: string) {

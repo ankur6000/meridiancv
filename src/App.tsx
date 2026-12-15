@@ -35,6 +35,7 @@ function App() {
   const [authMode, setAuthMode] = useState<AuthMode | null>(null);
   const [sessionUser, setSessionUser] = useState<SessionUser | null>(null);
   const [sessionReady, setSessionReady] = useState(false);
+  const [demoMode, setDemoMode] = useState(false);
   const [analysisHistory, setAnalysisHistory] = useState<SavedAnalysis[]>([]);
   const [paymentNotice, setPaymentNotice] = useState('');
   const [paymentTxn, setPaymentTxn] = useState('');
@@ -52,6 +53,7 @@ function App() {
     }).catch(() => { if (active && adminEntry) setAuthMode('admin-login'); }).finally(() => { if (active) setSessionReady(true); });
     return () => { active = false; };
   }, []);
+  useEffect(() => { fetch('/api/health').then((r) => r.json()).then((data) => setDemoMode(Boolean(data.demoMode))).catch(() => undefined); }, []);
   useEffect(() => {
     if (!sessionUser?.id) { setAnalysisHistory([]); return; }
     fetch('/api/auth/me', { credentials: 'include' }).then((r) => r.json()).then((data) => { if (data.user) setSessionUser((current) => current ? { ...current, ...data.user } : current); }).catch(() => undefined);
@@ -151,6 +153,7 @@ function App() {
         <div className="top-actions"><div className="search-box"><Search size={15} /><input aria-label="Search reports" placeholder="Search anything..." /><kbd>⌘ K</kbd></div><button className="icon-button mode-toggle" title="Toggle appearance" onClick={() => setDark(!dark)}>{dark ? <Sun size={17} /> : <Moon size={17} />}</button><button className="icon-button notification" aria-label="Notifications" onClick={() => notify('You’re all caught up.')}><Bell size={17} /><i /></button><button className="top-avatar top-avatar-button" aria-label="Open account" onClick={() => setAuthMode('login')}>{sessionUser?.fullName?.split(' ').map((part) => part[0]).join('').slice(0, 2) ?? 'AM'}</button></div>
       </header>
       <div className="content-wrap">
+        {demoMode && page !== 'Admin command' && <div className="local-demo-notice">Read-only demo preview · dashboard changes are temporary. Connect MongoDB Atlas to enable saved scans and account actions.</div>}
         <AnimatePresence mode="wait">
           <motion.section key={page} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: .22 }}>
             {page === 'Overview' && <OverviewPanel reports={analysisHistory} userName={sessionUser?.fullName ?? 'there'} credits={sessionUser?.scanCredits ?? 0} onNew={() => { setPage('New analysis'); setReport(false); }} onOpen={openSavedReport} />}

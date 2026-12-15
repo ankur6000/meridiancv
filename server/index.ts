@@ -26,7 +26,7 @@ app.use(cookieParser());
 app.use('/api/payments/sabpaisa/webhook', express.raw({ type: 'application/json', limit: '1mb' }));
 app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: false, limit: '2mb' }));
-app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'meridian-api' }));
+app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'meridian-api', demoMode: isLocalDemoEnabled() }));
 app.use('/api/auth', authRouter);
 app.use('/api/public', publicRouter);
 app.use('/api/analyze', analysisRouter);
@@ -46,6 +46,7 @@ app.use((error: unknown, _req: express.Request, res: express.Response, _next: ex
   if (error instanceof multer.MulterError) return res.status(400).json({ error: error.message });
   console.error('[api]', error);
   if (isLocalDemoEnabled()) return res.status(503).json({ error: 'This feature needs a MongoDB connection. Local demo sign-in is temporary and does not save data.' });
+  if (!process.env.DATABASE_URL) return res.status(503).json({ error: 'DATABASE_URL is missing. Set it in Render Environment, or set DEMO_MODE=true for a temporary dashboard preview.' });
   return res.status(500).json({ error: 'Unexpected server error. Please try again.' });
 });
 

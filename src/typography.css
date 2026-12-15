@@ -20,6 +20,7 @@
 .admin-config-card input, .admin-config-card textarea, .admin-config-card select { font-size: 12px; }
 .admin-config-card > .button, .promo-admin .button, .admin-ledger-live > .panel-heading > .button { font-size: 11px; }
 .admin-demo-notice { margin: 0 0 14px; padding: 11px 13px; border: 1px solid rgba(216,185,120,.24); border-radius: 6px; background: rgba(216,185,120,.07); color: var(--gold-bright); font-size: 12px; line-height: 1.5; }
+.local-demo-notice { margin: 0 0 20px; padding: 11px 14px; border: 1px solid rgba(216,185,120,.24); border-radius: 7px; background: rgba(216,185,120,.07); color: var(--gold-bright); font-size: 12px; line-height: 1.5; }
 
 .auth-intro { font-size: 13px; line-height: 1.55; }
 .auth-form > label, .auth-two > label, .auth-three > label { font-size: 12px; }
