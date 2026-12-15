@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { motion } from 'framer-motion';
 import { GoogleLogin } from '@react-oauth/google';
-import { ArrowRight, Globe2, LockKeyhole, X } from 'lucide-react';
+import { ArrowRight, LockKeyhole, X } from 'lucide-react';
 
 export type AuthMode = 'login' | 'admin-login' | 'register' | 'profile' | 'verify' | 'forgot' | 'reset';
 export type SessionUser = { id: string; fullName: string; email: string; role: 'USER' | 'ADMIN'; status?: string; freezeReason?: string | null; scanCredits?: number };
@@ -88,8 +88,8 @@ export default function AuthModal({ mode, setMode, onAuthenticated }: { mode: Au
         {error && <div className="auth-error">{error}</div>}{success && <div className="auth-success">{success}</div>}
         <button className="button button-primary auth-submit" disabled={busy}>{busy && <span className="spinner" />}{mode === 'register' ? 'Create account' : mode === 'profile' ? 'Finish profile' : mode === 'verify' ? 'Verify email' : mode === 'forgot' ? 'Send reset code' : mode === 'reset' ? 'Update password' : mode === 'admin-login' ? 'Sign in to admin panel' : 'Sign in'}<ArrowRight size={14} /></button>
       </form>
-      {import.meta.env.DEV && (mode === 'login' || mode === 'admin-login') && <div className="dev-code"><b>Demo accounts (development only)</b><br />User: test@gmail.com / 001<br />Admin: admin@gmail.com / 001<br />Local preview works without Atlas; changes are temporary. Connect Atlas and run <code>npm run db:seed</code> for saved accounts.</div>}
-      {(mode === 'login' || mode === 'register') && <><div className="auth-divider"><span />or continue with<span /></div>{import.meta.env.VITE_GOOGLE_CLIENT_ID ? <div className="google-login"><GoogleLogin onSuccess={(response) => googleSignIn(response.credential)} onError={() => setError('Google sign-in could not be completed.')} /></div> : <div className="google-unavailable"><Globe2 size={13} /> Google sign-in is available after OAuth credentials are configured.</div>}</>}
+      {import.meta.env.DEV && (mode === 'login' || mode === 'admin-login') && <div className="dev-code"><b>Demo accounts (development only)</b><br />User: test@gmail.com / 001<br />Admin: admin@gmail.com / 001</div>}
+      {(mode === 'login' || mode === 'register') && import.meta.env.VITE_GOOGLE_CLIENT_ID && <><div className="auth-divider"><span />or continue with<span /></div><div className="google-login"><GoogleLogin onSuccess={(response) => googleSignIn(response.credential)} onError={() => setError('Google sign-in could not be completed.')} /></div></>}
       <div className="auth-links">{mode === 'login' && <><button onClick={() => setMode('forgot')}>Forgot password?</button><span>New to Meridian? <button onClick={() => setMode('register')}>Create an account</button></span><span>Administrator? <button onClick={() => setMode('admin-login')}>Admin sign in</button></span></>}{mode === 'admin-login' && <span>Looking for your resume workspace? <button onClick={() => setMode('login')}>User sign in</button></span>}{mode === 'register' && <span>Already have an account? <button onClick={() => setMode('login')}>Sign in</button></span>}{mode !== 'login' && mode !== 'admin-login' && mode !== 'register' && mode !== 'profile' && <button onClick={() => setMode('login')}>Back to sign in</button>}</div>
       <div className="auth-safe"><LockKeyhole size={11} /> Your session is protected with an HTTP-only cookie.</div>
     </motion.div>

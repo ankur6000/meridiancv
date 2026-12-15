@@ -12,7 +12,7 @@ adminRouter.use((req, res, next) => {
   if (!isLocalDemoEnabled()) return next();
   if (req.method !== 'GET') return res.status(503).json({ error: 'Local demo mode is read-only. Connect MongoDB Atlas to save admin changes.' });
 
-  if (req.path === '/overview') return res.json({ registeredUsers: localDemoAccounts.length, resumesAnalyzed: 0, frozenAccounts: 0, totalRevenuePaise: 0, todayCollectionsPaise: 0, paymentAttemptsToday: 0, ai: { provider: process.env.AI_PROVIDER ?? 'gemini', queue: 'healthy', cacheHitRate: null }, demoMode: true });
+  if (req.path === '/overview') return res.json({ registeredUsers: localDemoAccounts.length, resumesAnalyzed: 0, frozenAccounts: 0, totalRevenuePaise: 0, todayCollectionsPaise: 0, paymentAttemptsToday: 0, ai: { provider: process.env.AI_PROVIDER ?? 'gemini' }, demoMode: true });
   if (req.path === '/users') {
     const q = String(req.query.q ?? '').trim().toLowerCase();
     const users = localDemoAccounts.filter((user) => !q || `${user.fullName} ${user.email}`.toLowerCase().includes(q)).map((user) => ({
@@ -46,7 +46,7 @@ adminRouter.get('/overview', async (_req, res, next) => {
       prisma.payment.aggregate({ where: { status: 'SUCCESS', updatedAt: { gte: start } }, _sum: { paidAmountPaise: true } }),
       prisma.payment.count({ where: { createdAt: { gte: start } } }),
     ]);
-    return res.json({ registeredUsers: users, resumesAnalyzed: scans, frozenAccounts: frozen, totalRevenuePaise: revenue._sum.paidAmountPaise ?? 0, todayCollectionsPaise: today._sum.paidAmountPaise ?? 0, paymentAttemptsToday: payments, ai: { provider: process.env.AI_PROVIDER ?? 'gemini', queue: 'healthy', cacheHitRate: null } });
+    return res.json({ registeredUsers: users, resumesAnalyzed: scans, frozenAccounts: frozen, totalRevenuePaise: revenue._sum.paidAmountPaise ?? 0, todayCollectionsPaise: today._sum.paidAmountPaise ?? 0, paymentAttemptsToday: payments, ai: { provider: process.env.AI_PROVIDER ?? 'gemini' } });
   } catch (error) { next(error); }
 });
 
