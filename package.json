@@ -7,9 +7,9 @@
     "dev": "concurrently -k \"npm:dev:web\" \"npm:dev:api\"",
     "dev:web": "vite --host 0.0.0.0",
     "dev:api": "tsx watch server/index.ts",
-    "build": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit && vite build --configLoader runner",
+    "build": "tsc --noEmit && tsc -p tsconfig.server.json && vite build --configLoader runner",
     "postinstall": "prisma generate",
-    "start": "tsx server/index.ts",
+    "start": "node dist-server/index.js",
     "db:generate": "prisma generate",
     "db:push": "prisma db push",
     "db:seed": "tsx server/seed.ts"

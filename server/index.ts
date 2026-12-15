@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import path from 'node:path';
 import express from 'express';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
@@ -31,6 +32,15 @@ app.use('/api/public', publicRouter);
 app.use('/api/analyze', analysisRouter);
 app.use('/api/payments/sabpaisa', paymentRouter);
 app.use('/api/admin', adminRouter);
+
+if (process.env.NODE_ENV === 'production') {
+  const clientBuild = path.resolve(process.cwd(), 'dist');
+  app.use(express.static(clientBuild, { index: false }));
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api/') || !req.accepts('html')) return next();
+    res.sendFile(path.join(clientBuild, 'index.html'), (error) => { if (error) next(error); });
+  });
+}
 
 app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   if (error instanceof multer.MulterError) return res.status(400).json({ error: error.message });

@@ -17,9 +17,22 @@ Requirements: Node.js 20 or newer and a MongoDB Atlas cluster.
 5. Start the Vite client and Express API: `npm run dev`
 6. Open `http://localhost:5173`.
 
-The API listens on port 4000 by default. Vite proxies `/api` requests to it. `npm run build` type-checks the client and API, then produces the static client in `dist/`.
+The API listens on port 4000 by default. Vite proxies `/api` requests to it. `npm run build` type-checks and compiles the API to `dist-server/` and the client to `dist/`.
 
-For deployment, serve `dist/` and reverse-proxy its `/api` requests to the Node API under the same public origin. Set `CLIENT_ORIGIN` to that exact browser origin, configure a persistent MongoDB Atlas database and persistent `UPLOAD_DIR`, and provide production credentials in the API environment. The API does not serve `dist/` itself.
+## Deploy on Render
+
+Create a **Web Service** from `ankur6000/meridiancv`, branch `main`, with the repository root as the root directory. Use build command `npm ci --include=dev && npm run build`, start command `npm start`, and health check path `/api/health`. The production Express server serves both the built website and `/api` on the same origin.
+
+Add these environment variables in Render before deploying:
+
+- `NODE_ENV=production`
+- `DATABASE_URL` (your MongoDB Atlas connection string)
+- `JWT_SECRET` (a unique random value with at least 32 characters)
+- `CLIENT_ORIGIN` (the final `https://...onrender.com` URL assigned to the service)
+- `GEMINI_API_KEY` (required for resume analysis)
+- `UPLOAD_DIR=/opt/render/project/src/storage/uploads` if a persistent disk is mounted; otherwise leave it unset for temporary uploads
+
+Add Google OAuth, email, SabPaisa, and public business variables when those features are configured. Allow the Render service to connect to your Atlas cluster. Render's default filesystem is ephemeral; a persistent disk is available for paid web services and should be mounted at `/opt/render/project/src/storage` to preserve uploaded resumes across deploys.
 
 ## Configuration
 
