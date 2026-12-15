@@ -47,7 +47,7 @@ Configure the variables below in your local `.env` file. No environment files ar
 | Google sign-in | `VITE_GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_ID` |
 | Email codes and contact form | `RESEND_API_KEY`, `EMAIL_FROM` |
 | SabPaisa PG 3.0 | `SABPAISA_API_KEY`, `SABPAISA_SECRET_KEY`, `SABPAISA_MERCHANT_ID`, `SABPAISA_BASE_URL`, `SABPAISA_RETURN_URL`, `SABPAISA_WEBHOOK_SECRET` |
-| Business and grievance details | `CONTACT_NAME`, `SUPPORT_EMAIL`, `VITE_SUPPORT_EMAIL`, `SUPPORT_PHONE`, `BUSINESS_LEGAL_NAME`, `BUSINESS_ADDRESS`, `GRIEVANCE_OFFICER_NAME`, `GRIEVANCE_OFFICER_TITLE`, `GRIEVANCE_EMAIL` |
+| Business and grievance details | `CONTACT_NAME`, `SUPPORT_EMAIL`, `VITE_SUPPORT_EMAIL`, `BUSINESS_LEGAL_NAME`, `BUSINESS_ADDRESS`, `GRIEVANCE_OFFICER_NAME`, `GRIEVANCE_OFFICER_TITLE`, `GRIEVANCE_EMAIL` |
 | Initial administrator | `ADMIN_EMAIL`, `ADMIN_PASSWORD` |
 
 Keep `.env` and all API secrets out of source control. Google sign-in requires the client ID to be configured in both the client and API environments. Without a Resend key, verification and reset codes are printed to the API console only in development; email delivery is required in production.

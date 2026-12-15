@@ -16,7 +16,7 @@ publicRouter.get('/pricing', async (_req, res, next) => {
 
 publicRouter.get('/info', (_req, res) => res.json({
   name: 'Meridian', contactName: process.env.CONTACT_NAME ?? 'Ankur Upadhyay', supportEmail: process.env.SUPPORT_EMAIL || 'upadhyayankur303@gmail.com',
-  supportPhone: process.env.SUPPORT_PHONE ?? '', businessAddress: process.env.BUSINESS_ADDRESS || 'Bamunara, Purbachal, Durgapur 12, PIN 713212',
+  businessAddress: process.env.BUSINESS_ADDRESS || 'Bamunara, Purbachal, Durgapur 12, PIN 713212',
   legalName: process.env.BUSINESS_LEGAL_NAME ?? '', grievanceOfficer: process.env.GRIEVANCE_OFFICER_NAME ?? 'Ankur Upadhyay',
   grievanceTitle: process.env.GRIEVANCE_OFFICER_TITLE ?? 'Grievance Officer', grievanceEmail: process.env.GRIEVANCE_EMAIL || 'upadhyayankur303@gmail.com',
 }));
