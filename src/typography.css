@@ -1,0 +1,46 @@
+/* Readable interface scale: keep mono labels compact, give working copy room. */
+:root { font-size: 14px; }
+
+.app-shell { font-size: 14px; }
+.nav-item { font-size: 12px; }
+.nav-section, .section-kicker, .eyebrow { font-size: 10px; }
+.workspace-copy b, .plan-card b { font-size: 12px; }
+.workspace-copy span, .profile-copy span, .plan-card span { font-size: 11px; }
+.breadcrumbs { font-size: 12px; }
+.search-box input { font-size: 12px; }
+.page-heading p { font-size: 13px; line-height: 1.55; }
+.button, .subtle-link, .text-link, .select-pill { font-size: 12px; }
+.metric-top > span, .metric-foot, .score-narrative, .diagnostic-row, .usage-line { font-size: 11px; }
+.app-footer, .private-label, .cost-note, .analysis-footnote, .fault-map-caption { font-size: 10px; }
+.vault-date, .vault-name small, .vault-header, .template-filter, .price-description, .health-row { font-size: 10px; }
+.admin-access > p, .admin-page-heading p, .admin-config-card > p { font-size: 12px; line-height: 1.6; }
+.admin-tabs > button, .admin-table td, .admin-user-search input, .admin-config-card > label, .promo-admin label { font-size: 11px; }
+.admin-table th, .admin-kpi > small, .admin-engine-note, .admin-empty, .muted-caption { font-size: 10px; }
+.admin-table td > small { font-size: 9px; }
+.admin-config-card input, .admin-config-card textarea, .admin-config-card select { font-size: 12px; }
+.admin-config-card > .button, .promo-admin .button, .admin-ledger-live > .panel-heading > .button { font-size: 11px; }
+.admin-demo-notice { margin: 0 0 14px; padding: 11px 13px; border: 1px solid rgba(216,185,120,.24); border-radius: 6px; background: rgba(216,185,120,.07); color: var(--gold-bright); font-size: 12px; line-height: 1.5; }
+
+.auth-intro { font-size: 13px; line-height: 1.55; }
+.auth-form > label, .auth-two > label, .auth-three > label { font-size: 12px; }
+.auth-form input { height: 40px; font-size: 13px; }
+.auth-divider, .google-unavailable, .auth-links, .auth-links button, .auth-safe { font-size: 11px; }
+.dev-code, .auth-success, .auth-error { font-size: 11px; line-height: 1.55; }
+
+.public-links button, .public-links a, .public-signin { font-size: 12px; }
+.public-nav-actions .public-cta, .public-cta { font-size: 12px; }
+.hero-copy > p, .public-section-head > p, .value-intro > p, .price-band > div:first-child > p,
+.how-card p, .value-card p, .faq-item > p, .public-final > p, .info-lead,
+.policy-blocks p, .policy-callout span { font-size: 12px; line-height: 1.7; }
+.how-card h3, .faq-item > button, .contact-details b, .contact-details small { font-size: 12px; }
+.footer-brand > p, .footer-column > button, .footer-column > span, .footer-private,
+.footer-legal, .contact-form label, .contact-success, .contact-error { font-size: 11px; }
+.contact-form input, .contact-form textarea { font-size: 13px; }
+.pricing-note, .info-price li, .policy-blocks h2 { font-size: 11px; }
+
+@media (max-width: 660px) {
+  .nav-item { font-size: 12px; }
+  .hero-copy > p, .how-card p, .value-card p, .faq-item > p, .public-final > p,
+  .info-lead, .policy-blocks p { font-size: 12px; }
+  .footer-column > button, .footer-column > span, .contact-form label { font-size: 11px; }
+}

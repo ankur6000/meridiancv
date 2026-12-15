@@ -1,0 +1,101 @@
+# meridiancv
+
+## Meridian Resume Intelligence
+
+A full-stack resume review workspace with an AI audit, job match analysis, resume vault, ATS-friendly exports, account flows, SabPaisa checkout, and an admin panel. The application is built with React, TypeScript, Vite, Express, Prisma, and MongoDB Atlas.
+
+## Run locally
+
+Requirements: Node.js 20 or newer and a MongoDB Atlas cluster.
+
+1. Install dependencies: `npm install`
+2. Create a local `.env` file (it is intentionally excluded from Git). Set `DATABASE_URL` to your MongoDB Atlas connection string and set a long random `JWT_SECRET`.
+3. Add an AI provider key (`GEMINI_API_KEY` by default; or set `AI_PROVIDER=grok` and `GROK_API_KEY`).
+4. Create the MongoDB collections/indexes and seed accounts:
+   - `npm run db:push`
+   - Run `npm run db:seed`. In development this creates the demo accounts below. To also create your own administrator, set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `.env` before seeding.
+5. Start the Vite client and Express API: `npm run dev`
+6. Open `http://localhost:5173`.
+
+The API listens on port 4000 by default. Vite proxies `/api` requests to it. `npm run build` type-checks the client and API, then produces the static client in `dist/`.
+
+For deployment, serve `dist/` and reverse-proxy its `/api` requests to the Node API under the same public origin. Set `CLIENT_ORIGIN` to that exact browser origin, configure a persistent MongoDB Atlas database and persistent `UPLOAD_DIR`, and provide production credentials in the API environment. The API does not serve `dist/` itself.
+
+## Configuration
+
+Configure the variables below in your local `.env` file. No environment files are included in the repository.
+
+| Area | Variables |
+| --- | --- |
+| MongoDB Atlas and sessions | `DATABASE_URL`, `JWT_SECRET`, `PORT`, `CLIENT_ORIGIN`, `UPLOAD_DIR` |
+| AI | `AI_PROVIDER`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL`, `GROK_API_KEY`, `GROK_MODEL`, `AI_REQUESTS_PER_MINUTE` |
+| Google sign-in | `VITE_GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_ID` |
+| Email codes and contact form | `RESEND_API_KEY`, `EMAIL_FROM` |
+| SabPaisa PG 3.0 | `SABPAISA_API_KEY`, `SABPAISA_SECRET_KEY`, `SABPAISA_MERCHANT_ID`, `SABPAISA_BASE_URL`, `SABPAISA_RETURN_URL`, `SABPAISA_WEBHOOK_SECRET` |
+| Business and grievance details | `CONTACT_NAME`, `SUPPORT_EMAIL`, `VITE_SUPPORT_EMAIL`, `SUPPORT_PHONE`, `BUSINESS_LEGAL_NAME`, `BUSINESS_ADDRESS`, `GRIEVANCE_OFFICER_NAME`, `GRIEVANCE_OFFICER_TITLE`, `GRIEVANCE_EMAIL` |
+| Initial administrator | `ADMIN_EMAIL`, `ADMIN_PASSWORD` |
+
+Keep `.env` and all API secrets out of source control. Google sign-in requires the client ID to be configured in both the client and API environments. Without a Resend key, verification and reset codes are printed to the API console only in development; email delivery is required in production.
+
+## Sign-in and demo accounts
+
+The workspace sidebar has an **Admin panel** entry, and the public site footer has an **Admin portal** link. Both open a distinct administrator sign-in screen. The server checks the account's `ADMIN` role before creating an admin session; regular user credentials cannot open the command center. You can also visit `/admin` directly.
+
+Development demo accounts:
+
+- User: `test@gmail.com` / `001`
+- Admin: `admin@gmail.com` / `001`
+
+With no `DATABASE_URL` in development, these credentials open a temporary local preview session so you can inspect the user and admin dashboards without installing MongoDB. Preview data is not saved; analysis, registration, payments, and admin changes require a database. Once Atlas is configured, run `npm run db:push` and `npm run db:seed` to create persistent demo accounts. Demo sign-in is disabled in production.
+
+## Main areas
+
+- `src/PublicSite.tsx`: landing page, live pricing, contact page, and policy pages.
+- `src/App.tsx`, `src/OverviewPanel.tsx`, `src/ReportView.tsx`, `src/BillingPanel.tsx`: authenticated workspace, saved analysis views, resume review, and checkout.
+- `src/AdminPanel.tsx`: protected user, credit, pricing, promo, payment ledger, and asset controls.
+- `server/routes/`: authentication, public content, analysis, payment, and admin API routes.
+- `server/services/ai.ts`: Gemini/Grok provider adapter, structured report normalization, queue, retry, fallback, and process-memory response cache.
+- `server/services/crypto.ts`: SabPaisa checksum and isolated legacy AES helpers.
+- `prisma/schema.prisma`: MongoDB account, resume, analysis, pricing, promo, payment, and verification-code collections, using ObjectIds for document IDs and references.
+
+## API outline
+
+- `POST /api/auth/register`, `/verify-email`, `/login`, `/google`, `/forgot-password`, `/reset-password`; `GET /api/auth/me`; `PATCH /api/auth/profile`; `POST /api/auth/logout`.
+- `GET /api/public/pricing`, `/info`; `POST /api/public/contact`.
+- `POST /api/analyze`; `GET /api/analyze/history`, `/preview/:assetId`, `/original/:assetId`, `/export/:analysisId`; `POST /api/analyze/rewrite`, `/draft`, `/cover-letter`, `/mock-interview`.
+- `POST /api/payments/sabpaisa/promo/validate`, `/initiate`; payment return verification at `GET /api/payments/sabpaisa/callback`; signed webhook at `POST /api/payments/sabpaisa/webhook`; verified receipt at `GET /api/payments/sabpaisa/:clientTxnId/receipt` (add `?format=pdf` to download it).
+- `/api/admin/*` requires an active administrator session.
+
+## SabPaisa integration
+
+The active checkout uses SabPaisa PG 3.0's server-side REST flow: HMAC-SHA256 checksum, INR amounts in paise, checkout-session creation, a SabPaisa-returned checkout URL, transaction enquiry, and signed webhooks. Configure the staging credentials and staging base URL first, then switch to the merchant's production credentials and `https://merchant-api.sabpaisa.in` after gateway testing and approval. See the [SabPaisa Quick Start](https://devdocs.sabpaisa.in/quick-start), [API Reference](https://devdocs.sabpaisa.in/api-reference), and [Webhook Guide](https://devdocs.sabpaisa.in/webhooks).
+
+SabPaisa PG 3.0 does not use the legacy `authKey`/`authIV` AES form protocol. AES-128-CBC helper functions and legacy environment slots are included separately for merchants who have that older integration; they are not used by the PG 3.0 routes. Confirm the exact protocol and account credentials with SabPaisa before enabling live collection.
+
+## MongoDB Atlas setup
+
+1. Create an Atlas cluster, add a database user, and allow your development machine's IP in Network Access.
+2. Copy the application's connection string from Atlas and replace the placeholders in `DATABASE_URL`. Put the database name `meridian` before the `?` query string, for example `mongodb+srv://myuser:encoded-password@cluster0.example.mongodb.net/meridian?retryWrites=true&w=majority`.
+3. URL-encode reserved characters in the database user's password. Do not commit `.env` or paste the URI into source code.
+4. Run `npm run db:push` to create/update the collections and indexes, then `npm run db:seed` to provision the configured admin account.
+5. Restart the dev server. Atlas clusters run as replica sets, which Prisma needs for multi-document transactions.
+
+MongoDB uses `prisma db push`; Prisma Migrate is not supported for MongoDB. This workspace had no `.env` or configured PostgreSQL database when the provider was switched, so there was no existing local database to copy. If you have a separate PostgreSQL database with records, export/import those records with an explicit ID conversion before pointing users to Atlas.
+
+## Data, exports, and release notes
+
+- Uploaded resumes are stored under `UPLOAD_DIR` with private file permissions and account-scoped API access. This default local-disk storage is suitable for a single persistent server; production deployments with multiple API instances should use shared private object storage and a backup/retention plan.
+- Resume text is sent to the selected AI provider for analysis and career drafts. The AI cache and request queue are in memory per API process, so they do not coordinate across replicas or survive restarts.
+- PDF uploads can be previewed in the report. DOCX observations are section based; this implementation does not compute pixel-level PDF coordinates or exact page/line pins.
+- The original file can be downloaded unchanged. Reviewed edits export to a clean single-column PDF/DOCX format. The six template cards are visual previews; arbitrary original-layout-preserving corrections and six distinct template renderers are not implemented.
+- The AI engine provides directional writing and role-fit guidance. Company matches and score estimates are not hiring predictions; the report presents the requested disclaimer.
+- The admin dashboard shows live account, analysis, payment, and pricing records. AI cache/quota health is currently a configuration/status placeholder rather than a provider quota telemetry integration.
+- Public legal and contact pages contain operator details from environment variables. Replace every example address/name/email with the registered business and grievance details, review the policies for your actual service and jurisdiction, configure support delivery, and verify tax/receipt wording before merchant review or public launch.
+
+## Security and operations checklist
+
+- Use HTTPS, a strong unique `JWT_SECRET`, secure database credentials, restrictive database/network access, and secret management.
+- Set `NODE_ENV=production`; the API refuses to start in production with a short or missing JWT secret.
+- Configure Google authorized origins, Resend sender verification, SabPaisa webhook URL/secret, and production gateway credentials.
+- Add MongoDB Atlas backups, monitoring, upload-retention/deletion jobs, and shared storage before horizontally scaling.
+- Test payment success, failure, expiry, timeout, webhook replay, promo limits, low-credit, frozen-account, and email-delivery paths with the gateway staging account before go-live.
