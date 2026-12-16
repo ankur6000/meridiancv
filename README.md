@@ -32,6 +32,8 @@ Add these environment variables in Render before deploying:
 - `GEMINI_API_KEY` (required for resume analysis)
 - `UPLOAD_DIR=/opt/render/project/src/storage/uploads` if a persistent disk is mounted; otherwise leave it unset for temporary uploads
 
+`DATABASE_URL` must be the complete URI copied from your MongoDB Atlas cluster. Do not paste sample placeholders such as `<cluster-host>`; they are not real DNS names and cause the `Malformed label` error. After updating the value under Render **Environment**, save the changes and redeploy the service.
+
 For a dashboard-only preview before Atlas is configured, set `DEMO_MODE=true`. This enables read-only demo accounts (`test@gmail.com` / `001` and `admin@gmail.com` / `001`) with temporary data. Remove `DEMO_MODE` and configure `DATABASE_URL` before using real accounts or customer data.
 
 Add Google OAuth, email, SabPaisa, and public business variables when those features are configured. Allow the Render service to connect to your Atlas cluster. Render's default filesystem is ephemeral; a persistent disk is available for paid web services and should be mounted at `/opt/render/project/src/storage` to preserve uploaded resumes across deploys.

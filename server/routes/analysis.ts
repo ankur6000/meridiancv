@@ -12,8 +12,17 @@ import { requireSession, type SessionRequest } from '../middleware/auth.js';
 import { rateLimit } from '../middleware/rateLimit.js';
 import { analyzeResume, generateCareerText, rewriteResume } from '../services/ai.js';
 import { sha256 } from '../services/crypto.js';
+import { hasMongoDatabaseUrl, mongoSetupMessage } from '../services/databaseConfig.js';
+import { isLocalDemoEnabled } from '../services/localDemo.js';
 
 export const analysisRouter = Router();
+analysisRouter.use(async (req, res, next) => {
+  if (!isLocalDemoEnabled() && hasMongoDatabaseUrl()) return next();
+  await requireSession(req as SessionRequest, res, () => undefined);
+  if (res.headersSent) return;
+  if (isLocalDemoEnabled() && req.method === 'GET' && req.path === '/history') return next();
+  return res.status(503).json({ error: isLocalDemoEnabled() ? 'Resume scans and saved changes need a connected MongoDB Atlas database. The demo workspace is read-only.' : mongoSetupMessage });
+});
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024, files: 1 }, fileFilter: (_req, file, callback) => {
   const allowed = ['application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'];
   callback(null, allowed.includes(file.mimetype));
@@ -66,6 +75,7 @@ analysisRouter.post('/', rateLimit({ namespace: 'resume-analysis', windowMs: 5 *
 
 analysisRouter.get('/history', requireSession, async (req, res, next) => {
   try {
+    if (isLocalDemoEnabled()) return res.json({ items: [] });
     const userId = (req as SessionRequest).sessionUser!.id;
     const items = await prisma.analysis.findMany({ where: { userId }, include: { asset: { select: { originalName: true } } }, orderBy: { createdAt: 'desc' }, take: 100 });
     return res.json({ items: items.map((item) => ({ id: item.id, assetId: item.assetId ?? '', resume: item.asset?.originalName ?? 'Resume', company: item.company, jobTitle: item.jobTitle, overallScore: item.overallScore, matchScore: item.matchScore, createdAt: item.createdAt, result: item.result })) });

@@ -11,6 +11,7 @@ import { analysisRouter } from './routes/analysis.js';
 import { paymentRouter } from './routes/payments.js';
 import { adminRouter } from './routes/admin.js';
 import { isLocalDemoEnabled } from './services/localDemo.js';
+import { hasMongoDatabaseUrl } from './services/databaseConfig.js';
 
 export const prisma = new PrismaClient();
 const app = express();
@@ -26,7 +27,7 @@ app.use(cookieParser());
 app.use('/api/payments/sabpaisa/webhook', express.raw({ type: 'application/json', limit: '1mb' }));
 app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: false, limit: '2mb' }));
-app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'meridian-api', demoMode: isLocalDemoEnabled() }));
+app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'meridian-api', demoMode: isLocalDemoEnabled(), databaseConfigured: hasMongoDatabaseUrl() }));
 app.use('/api/auth', authRouter);
 app.use('/api/public', publicRouter);
 app.use('/api/analyze', analysisRouter);
@@ -44,9 +45,13 @@ if (process.env.NODE_ENV === 'production') {
 
 app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   if (error instanceof multer.MulterError) return res.status(400).json({ error: error.message });
+  if (error instanceof Error && error.name === 'PrismaClientInitializationError') {
+    console.error('[api] MongoDB connection failed. Check the DATABASE_URL setting in Render.');
+    return res.status(503).json({ error: isLocalDemoEnabled() ? 'This feature needs a MongoDB connection. The demo workspace is read-only.' : 'MongoDB could not be reached. Check the DATABASE_URL setting in Render and confirm your Atlas network access list.' });
+  }
   console.error('[api]', error);
   if (isLocalDemoEnabled()) return res.status(503).json({ error: 'This feature needs a MongoDB connection. Local demo sign-in is temporary and does not save data.' });
-  if (!process.env.DATABASE_URL) return res.status(503).json({ error: 'DATABASE_URL is missing. Set it in Render Environment, or set DEMO_MODE=true for a temporary dashboard preview.' });
+  if (!hasMongoDatabaseUrl()) return res.status(503).json({ error: 'MongoDB Atlas is not connected. In Render, replace DATABASE_URL with the connection string copied from your Atlas cluster.' });
   return res.status(500).json({ error: 'Unexpected server error. Please try again.' });
 });
 

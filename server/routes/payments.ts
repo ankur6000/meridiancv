@@ -6,8 +6,16 @@ import { prisma } from '../index.js';
 import { requireSession, type SessionRequest } from '../middleware/auth.js';
 import { rateLimit } from '../middleware/rateLimit.js';
 import { checksum, clientTxnId } from '../services/crypto.js';
+import { hasMongoDatabaseUrl, mongoSetupMessage } from '../services/databaseConfig.js';
+import { isLocalDemoEnabled } from '../services/localDemo.js';
 
 export const paymentRouter = Router();
+paymentRouter.use(async (req, res, next) => {
+  if (!isLocalDemoEnabled() && hasMongoDatabaseUrl()) return next();
+  await requireSession(req as SessionRequest, res, () => undefined);
+  if (res.headersSent) return;
+  return res.status(503).json({ error: isLocalDemoEnabled() ? 'Payments need a connected MongoDB Atlas database. The demo workspace is read-only.' : mongoSetupMessage });
+});
 
 async function applyPromo(codeRaw: string, basePaise: number) {
   const code = codeRaw.trim().toUpperCase();

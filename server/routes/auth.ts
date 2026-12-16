@@ -7,9 +7,18 @@ import { clearSession, issueSession, optionalSession, type SessionRequest } from
 import { sendTransactionalEmail } from '../services/email.js';
 import { getLocalDemoAccountById, isLocalDemoEnabled, localDemoAccounts } from '../services/localDemo.js';
 import { rateLimit } from '../middleware/rateLimit.js';
+import { hasMongoDatabaseUrl, mongoSetupMessage } from '../services/databaseConfig.js';
 
 export const authRouter = Router();
 authRouter.use(rateLimit({ namespace: 'auth', windowMs: 15 * 60 * 1000, max: 35 }));
+authRouter.use((req, res, next) => {
+  if (isLocalDemoEnabled()) {
+    if (['/login', '/admin/login', '/me', '/logout'].includes(req.path)) return next();
+    return res.status(503).json({ error: 'Account creation and profile changes need MongoDB Atlas. The demo workspace supports sign-in only.' });
+  }
+  if (hasMongoDatabaseUrl() || req.path === '/logout') return next();
+  return res.status(503).json({ error: mongoSetupMessage });
+});
 const emailSchema = z.string().trim().email().max(255).transform((value) => value.toLowerCase());
 const registration = z.object({
   fullName: z.string().trim().min(2).max(100),

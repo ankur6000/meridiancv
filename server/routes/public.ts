@@ -2,13 +2,15 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../index.js';
 import { sendTransactionalEmail } from '../services/email.js';
+import { hasMongoDatabaseUrl } from '../services/databaseConfig.js';
+import { isLocalDemoEnabled } from '../services/localDemo.js';
 
 export const publicRouter = Router();
 const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]!));
 
 publicRouter.get('/pricing', async (_req, res, next) => {
   try {
-    if (!process.env.DATABASE_URL) return res.json({ amount: 5, amountPaise: 500, currency: 'INR', description: 'Complete AI ATS deep audit + job match', configured: false });
+    if (!hasMongoDatabaseUrl() || isLocalDemoEnabled()) return res.json({ amount: 5, amountPaise: 500, currency: 'INR', description: 'Complete AI ATS deep audit + job match', configured: false });
     const config = await prisma.pricingConfig.upsert({ where: { id: 'default' }, create: { id: 'default' }, update: {} });
     return res.json({ amount: config.amountPaise / 100, amountPaise: config.amountPaise, currency: config.currency, description: config.description, updatedAt: config.updatedAt });
   } catch (error) { next(error); }
