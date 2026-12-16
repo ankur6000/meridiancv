@@ -109,11 +109,11 @@ function App() {
     setFile(null); setPage('New analysis'); setReport(true);
   };
 
-  const navItems: { label: Page | 'Admin panel'; icon: typeof LayoutDashboard; section?: string }[] = [
+  const navItems: { label: Page | 'Admin Console'; icon: typeof LayoutDashboard; section?: string }[] = [
     { label: 'Overview', icon: LayoutDashboard, section: 'WORKSPACE' },
     { label: 'New analysis', icon: Target }, { label: 'Resume vault', icon: FileCheck2 },
     { label: 'Templates', icon: WandSparkles, section: 'CAREER TOOLS' },
-    { label: 'Billing', icon: CreditCard, section: 'ACCOUNT' }, { label: 'Admin panel', icon: ShieldCheck },
+    { label: 'Billing', icon: CreditCard, section: 'ACCOUNT' }, { label: 'Admin Console', icon: ShieldCheck },
   ];
   const openAdminPortal = () => {
     setPage('Admin command'); window.history.pushState({}, '', '/admin');
@@ -134,7 +134,7 @@ function App() {
       <div className="sidebar-nav">
         {navItems.map((item, index) => <div key={item.label}>
           {item.section && <p className={`nav-section ${index ? 'nav-section-spaced' : ''}`}>{item.section}</p>}
-          <button className={`nav-item ${page === item.label || (item.label === 'Admin panel' && page === 'Admin command') ? 'nav-item-active' : ''}`} onClick={() => { if (item.label === 'Admin panel') window.history.pushState({}, '', '/admin'); else if (window.location.pathname === '/admin') window.history.pushState({}, '', '/'); setPage(item.label === 'Admin panel' ? 'Admin command' : item.label); setMenuOpen(false); }}>
+          <button className={`nav-item ${page === item.label || (item.label === 'Admin Console' && page === 'Admin command') ? 'nav-item-active' : ''}`} onClick={() => { if (item.label === 'Admin Console') { openAdminPortal(); setMenuOpen(false); return; } if (window.location.pathname === '/admin') window.history.pushState({}, '', '/'); setPage(item.label); setMenuOpen(false); }}>
             <item.icon size={17} strokeWidth={1.8} /><span>{item.label}</span>{item.label === 'Resume vault' && <span className="nav-count">{analysisHistory.length}</span>}
           </button>
         </div>)}
