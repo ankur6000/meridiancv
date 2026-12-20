@@ -13,6 +13,7 @@ import { requireSession, type SessionRequest } from '../middleware/auth.js';
 import { rateLimit } from '../middleware/rateLimit.js';
 import { generateCareerText } from '../services/ai.js';
 import { canUseDailyAiTool, recordAiToolUsage } from '../services/aiUsageLimit.js';
+import { hasMongoDatabaseUrl, mongoSetupMessage } from '../services/databaseConfig.js';
 
 export const phase2Router = Router();
 
@@ -31,10 +32,15 @@ export async function getPlatformSettings() {
 
 function gate(feature: Phase2Feature) {
   return async (_req: SessionRequest, res: import('express').Response, next: import('express').NextFunction) => {
-    const settings = await getPlatformSettings();
-    const flags = settings.featureFlags as Record<string, unknown>;
-    if (flags[feature] === false) return res.status(404).json({ error: 'This workspace feature is temporarily unavailable.' });
-    next();
+    if (!hasMongoDatabaseUrl()) return res.status(503).json({ error: mongoSetupMessage });
+    try {
+      const settings = await getPlatformSettings();
+      const flags = settings.featureFlags as Record<string, unknown>;
+      if (flags[feature] === false) return res.status(404).json({ error: 'This workspace feature is temporarily unavailable.' });
+      return next();
+    } catch (error) {
+      return next(error);
+    }
   };
 }
 
