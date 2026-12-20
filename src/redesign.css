@@ -118,6 +118,50 @@ body { background: #050811; }
 .public-light .public-price-card { background: linear-gradient(145deg, #fff, #f8faff) padding-box, conic-gradient(from var(--glow-angle), #f59e0b, #f97316, #3b82f6, #8b5cf6, #10b981, #f59e0b) border-box; }
 .public-light .price-band h2, .public-light .public-final h2, .public-light .price-band p { color: #0b1f3a; }
 .public-light .public-menu { border-color: rgba(11, 31, 58, .12); background: #fff; color: #0b1f3a; }
+.public-light .public-hero::before { background: radial-gradient(ellipse at 82% 38%, rgba(59, 130, 246, .08), transparent 34%), radial-gradient(ellipse at 22% 12%, rgba(245, 158, 11, .07), transparent 31%); }
+.public-light .public-eyebrow { color: #806321; }
+.public-light .hero-copy h1 em, .public-light .public-section h2 em, .public-light .public-final h2 em, .public-light .info-page h1 em { background-image: linear-gradient(100deg, #b45309, #c2410c 54%, #1d4ed8); }
+.public-light .hero-buttons>a { color: #53657e; }
+.public-light .hero-buttons>a:hover { color: #0b1f3a; }
+.public-light .hero-proof small { color: #66758d; }
+.public-light .trust-strip { border-color: rgba(11, 31, 58, .10); background: #fff; box-shadow: 0 7px 24px rgba(11, 31, 58, .035); }
+.public-light .trust-strip>span { color: #64748b; }
+.public-light .trust-strip>div { color: #354760; }
+.public-light .trust-strip>i { background: #a6b3c4; }
+.public-light .scan-score-ring>b, .public-light .float-score>span>b { color: #f1f5fb; }
+.public-light .float-score>span>small { color: #c0c9d5; }
+.public-light .value-overline { color: #60718a; }
+.public-light .value-card-icon { color: #b45309; }
+.public-light .keyword-pills>span { color: #34455e; background: #edf3fb; border-color: rgba(37, 99, 235, .12); }
+.public-light .impact-note { border-color: rgba(16, 185, 129, .18); background: rgba(16, 185, 129, .06); color: #047857; }
+.public-light .price-band { border-color: rgba(11, 31, 58, .10); background: radial-gradient(ellipse at 75% 40%, rgba(245, 158, 11, .07), transparent 42%), #f4f6fa; }
+.public-light .public-price-card>p { color: #52627a; }
+.public-light .public-price-card>small { color: #64748b; }
+.public-light .faq-item { border-color: rgba(11, 31, 58, .12); }
+.public-light .faq-item>button { color: #0b1f3a; }
+.public-light .faq-item>button svg { color: #52627a; }
+.public-light .faq-item>p { color: #53657e; }
+.public-light .public-final { border-color: rgba(11, 31, 58, .10); background: radial-gradient(ellipse at 50% 100%, rgba(245, 158, 11, .12), transparent 52%), #edf2f8; }
+.public-light .public-final h2 { color: #0b1f3a; }
+.public-light .public-final>p { color: #53657e; }
+.public-light .public-text-link { color: #a34a05; }
+.public-light .footer-main { border-color: rgba(11, 31, 58, .10); background: rgba(255, 255, 255, .72); }
+.public-light .footer-brand>p { color: #53657e; }
+.public-light .footer-private { color: #4c6079; }
+.public-light .footer-column>b { color: #40536c; }
+.public-light .footer-column>button, .public-light .footer-column>a, .public-light .footer-column>span { color: #53657e; }
+.public-light .footer-column>button:hover, .public-light .footer-column>a:hover { color: #b45309; }
+.public-light .footer-column>span svg { color: #a36b12; }
+.public-light .footer-legal { border-color: rgba(11, 31, 58, .10); color: #53657e; }
+.public-light .contact-form { background: #fff; }
+.public-light .contact-form label { color: #334155; }
+.public-light .contact-form input, .public-light .contact-form textarea { border-color: rgba(11, 31, 58, .17); background: #f8fafc; color: #0b1f3a; }
+.public-light .contact-details b { color: #0b1f3a; }
+.public-light .contact-details small { color: #53657e; }
+.public-light .policy-blocks section { border-color: rgba(11, 31, 58, .12); }
+.public-light .policy-callout { border-color: rgba(180, 83, 9, .18); background: rgba(245, 158, 11, .07); color: #713f12; }
+.public-light .policy-updated { color: #53657e; }
+.public-light .public-payment-result { border-color: rgba(11, 31, 58, .12); background: #fff; color: #0b1f3a; }
 .info-page { max-width: 1180px; }
 .info-price { max-width: 560px; padding: 28px; }
 .pricing-note { max-width: 700px; color: #a6b2c4; line-height: 1.7; }
