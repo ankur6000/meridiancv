@@ -68,10 +68,11 @@ export default function AuthModal({ mode, setMode, onAuthenticated }: { mode: Au
   };
 
   return <motion.div className="auth-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onMouseDown={(e) => { if (e.target === e.currentTarget) setMode(null); }}>
-    <motion.div className="auth-modal" initial={{ opacity: 0, y: 14, scale: .98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 8 }}>
+    <motion.div className={`auth-modal ${mode === 'admin-login' ? 'admin-auth-modal' : ''}`} initial={{ opacity: 0, y: 14, scale: .98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 8 }}>
       <button className="auth-close" onClick={() => setMode(null)} aria-label="Close"><X size={17} /></button>
       <div className="auth-brand"><div className="brand-mark"><span>m</span><i /></div><span className="brand-name">meridian<span className="brand-dot">.</span></span></div>
-      <div className="eyebrow auth-eyebrow"><span /> SECURE CAREER WORKSPACE</div><h2>{titles[mode][0]}</h2><p className="auth-intro">{titles[mode][1]}</p>
+      <div className="eyebrow auth-eyebrow"><span /> {mode === 'admin-login' ? 'MERIDIAN COMMAND CENTER · AUTHORIZED ACCESS' : 'SECURE CAREER WORKSPACE'}</div><h2>{titles[mode][0]}</h2><p className="auth-intro">{titles[mode][1]}</p>
+      {mode === 'admin-login' && <div className="admin-auth-security"><LockKeyhole size={15}/><span><b>Administrator vault</b><small>Restricted access · protected session</small></span><i/></div>}
       <form onSubmit={submit} className="auth-form">
         {(mode === 'register' || mode === 'profile') && <>
           <div className="auth-two"><label>Full name<input name="fullName" required minLength={2} placeholder="Alex Morgan" defaultValue={mode === 'profile' ? fullName : undefined} onChange={(e) => setFullName(e.target.value)} /></label><label>Current role / status<input name="currentRole" required placeholder="Product designer" /></label></div>
@@ -91,7 +92,7 @@ export default function AuthModal({ mode, setMode, onAuthenticated }: { mode: Au
       {import.meta.env.DEV && (mode === 'login' || mode === 'admin-login') && <div className="dev-code"><b>Demo accounts (development only)</b><br />User: test@gmail.com / 001<br />Admin: admin@gmail.com / 001</div>}
       {(mode === 'login' || mode === 'register') && import.meta.env.VITE_GOOGLE_CLIENT_ID && <><div className="auth-divider"><span />or continue with<span /></div><div className="google-login"><GoogleLogin onSuccess={(response) => googleSignIn(response.credential)} onError={() => setError('Google sign-in could not be completed.')} /></div></>}
       <div className="auth-links">{mode === 'login' && <><button onClick={() => setMode('forgot')}>Forgot password?</button><span>New to Meridian? <button onClick={() => setMode('register')}>Create an account</button></span><span>Administrator? <button onClick={() => setMode('admin-login')}>Admin sign in</button></span></>}{mode === 'admin-login' && <span>Looking for your resume workspace? <button onClick={() => setMode('login')}>User sign in</button></span>}{mode === 'register' && <span>Already have an account? <button onClick={() => setMode('login')}>Sign in</button></span>}{mode !== 'login' && mode !== 'admin-login' && mode !== 'register' && mode !== 'profile' && <button onClick={() => setMode('login')}>Back to sign in</button>}</div>
-      <div className="auth-safe"><LockKeyhole size={11} /> Your session is protected with an HTTP-only cookie.</div>
+      <div className="auth-safe"><LockKeyhole size={11} /> {mode === 'admin-login' ? 'Administrator access is role-verified.' : 'Your session is protected with an HTTP-only cookie.'}</div>
     </motion.div>
   </motion.div>;
 }

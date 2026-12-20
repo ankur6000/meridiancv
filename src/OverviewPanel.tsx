@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import MultiGlowCard from './MultiGlowCard';
 import { ArrowRight, ArrowUpRight, Activity, Check, FileText, Gauge, LockKeyhole, Plus, Sparkles, Target, TrendingUp, WandSparkles } from 'lucide-react';
 import { Area, AreaChart, CartesianGrid, PolarAngleAxis, PolarGrid, Radar, RadarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import DiagnosticCharts from './DiagnosticCharts';
@@ -37,4 +38,4 @@ export default function OverviewPanel({reports=emptyReport,userName='there',cred
   </>;
 }
 
-function MetricCard({label,value,unit,foot,icon,accent}:{label:string;value:string;unit:string;foot:React.ReactNode;icon:React.ReactNode;accent:string}){return <div className={`metric-card accent-${accent}`}><div className="metric-top"><span>{label}</span><i>{icon}</i></div><div className="metric-value">{value}<small>{unit}</small></div><div className="metric-foot">{foot}</div><div className="metric-sparkline"><svg viewBox="0 0 110 26" preserveAspectRatio="none"><path d="M1 19 C12 18 13 13 23 15 S36 21 45 13 S58 15 66 9 S78 12 86 6 S99 10 109 2"/></svg></div></div>}
+function MetricCard({label,value,unit,foot,icon,accent}:{label:string;value:string;unit:string;foot:React.ReactNode;icon:React.ReactNode;accent:string}){return <MultiGlowCard className="metric-glow"><div className={`metric-card accent-${accent}`}><div className="metric-top"><span>{label}</span><i>{icon}</i></div><div className="metric-value">{value}<small>{unit}</small></div><div className="metric-foot">{foot}</div><div className="metric-sparkline"><svg viewBox="0 0 110 26" preserveAspectRatio="none"><path d="M1 19 C12 18 13 13 23 15 S36 21 45 13 S58 15 66 9 S78 12 86 6 S99 10 109 2"/></svg></div></div></MultiGlowCard>}

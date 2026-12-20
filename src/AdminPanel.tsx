@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Activity, ArrowDownRight, ArrowRight, Check, CreditCard, Download, FileText, LockKeyhole, Plus, Search, ShieldCheck, Users, X } from 'lucide-react';
+import MultiGlowCard from './MultiGlowCard';
 
 type Tab = 'Overview'|'Users'|'Pricing & promos'|'Payment ledger';
 type AdminUser = { id:string; fullName:string; email:string; phone:string|null; street:string|null; city:string|null; state:string|null; postalCode:string|null; loginType:string; status:'ACTIVE'|'FROZEN'|'BLOCKED'; freezeReason:string|null; role:string; scanCredits:number; totalScans:number; totalPaidPaise:number; createdAt:string };
@@ -75,5 +76,5 @@ export default function AdminPanel({notify,isAdmin,onSignIn}:{notify:(message:st
   </>;
 }
 
-function Kpi({icon,label,value,detail,accent}:{icon:React.ReactElement;label:string;value:string;detail:string;accent:string}){return <div className={`admin-kpi admin-kpi-${accent}`}><div><span>{label}</span><i>{icon}</i></div><b>{value}</b><small>{detail}</small></div>}
+function Kpi({icon,label,value,detail,accent}:{icon:React.ReactElement;label:string;value:string;detail:string;accent:string}){return <MultiGlowCard className="metric-glow"><div className={`admin-kpi admin-kpi-${accent}`}><div><span>{label}</span><i>{icon}</i></div><b>{value}</b><small>{detail}</small></div></MultiGlowCard>}
 function LedgerRows({payments}:{payments:Payment[]}){return <div className="admin-ledger-scroll"><table className="admin-table ledger-live-table"><thead><tr><th>CLIENT TRANSACTION</th><th>SABPAISA TRANSACTION</th><th>USER</th><th>BASE</th><th>PROMO / DISCOUNT</th><th>PAID</th><th>MODE</th><th>STATUS · DATE</th></tr></thead><tbody>{payments.map((p)=><tr key={p.clientTxnId}><td className="mono-text">{p.clientTxnId}</td><td className="mono-text">{p.sabpaisaTxnId??'—'}</td><td><b>{p.user.fullName}</b><small>{p.user.email}</small></td><td>{rupees(p.baseAmountPaise)}</td><td>{p.promo??'—'}{p.discountPaise>0&&<small>− {rupees(p.discountPaise)}</small>}</td><td><b>{rupees(p.paidAmountPaise)}</b></td><td>{p.paymentMode??'—'}</td><td><span className={`user-status user-${p.status.toLowerCase()}`}>{p.status}</span><small>{new Date(p.createdAt).toLocaleString('en-IN')}</small></td></tr>)}</tbody></table>{!payments.length&&<div className="admin-empty">No payment records yet.</div>}</div>}

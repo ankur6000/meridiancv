@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowDown, ArrowRight, ArrowUpRight, Check, ChevronDown, CircleHelp, FileCheck2, FileText, LockKeyhole, Mail, MapPin, Menu, ScanLine, ShieldCheck, Sparkles, Target, Wrench, X } from 'lucide-react';
+import { ArrowDown, ArrowRight, ArrowUpRight, Check, ChevronDown, CircleHelp, FileCheck2, FileText, LockKeyhole, Mail, MapPin, Menu, Moon, ScanLine, ShieldCheck, Sparkles, Sun, Target, Wrench, X } from 'lucide-react';
 
 type PublicPage = 'Home' | 'About' | 'Pricing' | 'Contact' | 'Privacy' | 'Terms' | 'Refund';
 type PublicInfo = { name: string; contactName?: string; supportEmail: string; businessAddress: string; legalName?: string; grievanceOfficer?: string; grievanceTitle?: string; grievanceEmail?: string };
@@ -15,6 +15,7 @@ export default function PublicSite({ onWorkspace, onAdmin, paymentNotice, paymen
   const [scanStep, setScanStep] = useState(1);
   const [contactStatus, setContactStatus] = useState('');
   const [contactBusy, setContactBusy] = useState(false);
+  const [darkTheme, setDarkTheme] = useState(() => window.localStorage.getItem('meridian-theme') !== 'light');
 
   useEffect(() => {
     const refreshPrice = () => fetch('/api/public/pricing').then((r) => r.json()).then(setPrice).catch(() => setPrice({ amount: 5, description: 'Complete AI ATS deep audit + job match' }));
@@ -23,6 +24,7 @@ export default function PublicSite({ onWorkspace, onAdmin, paymentNotice, paymen
     const timer = window.setInterval(() => setScanStep((step) => step >= 4 ? 1 : step + 1), 1800);
     return () => { window.clearInterval(timer); window.clearInterval(priceTimer); };
   }, []);
+  useEffect(() => { window.localStorage.setItem('meridian-theme', darkTheme ? 'dark' : 'light'); }, [darkTheme]);
 
   useEffect(() => {
     const updatePage = () => setPage(pageAtPath(window.location.pathname));
@@ -43,8 +45,8 @@ export default function PublicSite({ onWorkspace, onAdmin, paymentNotice, paymen
     finally { setContactBusy(false); }
   };
 
-  return <div className="public-shell">
-    <header className="public-nav"><button className="public-brand" onClick={() => go('Home')}><span className="public-mark">m</span><b>meridian<span>.</span></b></button><nav className={menu ? 'public-links public-links-open' : 'public-links'}><button onClick={() => go('Home')}>Home</button><a href="#how" onClick={() => { setPage('Home'); setMenu(false); }}>How it works</a><a href="#templates" onClick={() => { setPage('Home'); setMenu(false); }}>Templates</a><a href="/pricing" onClick={(event) => { event.preventDefault(); go('Pricing'); }}>Pricing</a><button onClick={() => go('About')}>About</button><button onClick={() => go('Contact')}>Contact</button></nav><div className="public-nav-actions"><button className="public-cta" onClick={onWorkspace}>Sign in / Sign up <ArrowUpRight size={14} /></button></div><button className="public-menu" onClick={() => setMenu(!menu)} aria-label="Toggle navigation">{menu ? <X size={20} /> : <Menu size={20} />}</button></header>
+  return <div className={`public-shell ${darkTheme ? '' : 'public-light'}`}>
+    <header className="public-nav"><button className="public-brand" onClick={() => go('Home')}><span className="public-mark">m</span><b>meridian<span>.</span></b></button><nav className={menu ? 'public-links public-links-open' : 'public-links'}><button onClick={() => go('Home')}>Home</button><a href="#how" onClick={() => { setPage('Home'); setMenu(false); }}>How it works</a><a href="#templates" onClick={() => { setPage('Home'); setMenu(false); }}>Templates</a><a href="/pricing" onClick={(event) => { event.preventDefault(); go('Pricing'); }}>Pricing</a><button onClick={() => go('About')}>About</button><button onClick={() => go('Contact')}>Contact</button></nav><div className="public-nav-actions"><button className="public-theme-toggle" onClick={() => setDarkTheme((current) => !current)} aria-label={darkTheme ? 'Switch to light theme' : 'Switch to dark theme'} title={darkTheme ? 'Executive light mode' : 'Obsidian dark mode'}>{darkTheme ? <Sun size={16} /> : <Moon size={16} />}</button><button className="public-cta" onClick={onWorkspace}>Sign in / Sign up <ArrowUpRight size={14} /></button></div><button className="public-menu" onClick={() => setMenu(!menu)} aria-label="Toggle navigation">{menu ? <X size={20} /> : <Menu size={20} />}</button></header>
     {paymentNotice&&<div className="public-payment-result"><ShieldCheck size={15}/><span>{paymentNotice}</span>{paymentReceiptUrl&&<a href={paymentReceiptUrl}>Download receipt <ArrowDown size={13}/></a>}<button onClick={onWorkspace}>Continue to account <ArrowRight size={13}/></button></div>}
     {page === 'Home' && <>
       <section className="public-hero"><div className="hero-copy"><div className="public-eyebrow"><i /> RESUME INTELLIGENCE, WITH INTENTION</div><h1>A clearer read on<br />your <em>next move.</em></h1><p>Understand what your resume is saying, where it can go further, and how it meets the role you want.</p><div className="hero-buttons"><button className="public-cta public-cta-large" onClick={onWorkspace}>Sign in to analyze <ArrowRight size={16} /></button><a href="#how">See how it works <ArrowDown size={15} /></a></div><div className="hero-proof"><div className="proof-avatars"><span>A</span><span>M</span><span>J</span><span>+</span></div><span><b>A more thoughtful way forward.</b><small>Clear feedback, built around your experience.</small></span></div></div>

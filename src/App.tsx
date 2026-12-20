@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import AuthModal, { type AuthMode, type SessionUser } from './AuthModal';
 import PublicSite from './PublicSite';
@@ -6,6 +6,7 @@ import AdminPanel from './AdminPanel';
 import ReportView from './ReportView';
 import OverviewPanel, { type SavedAnalysis } from './OverviewPanel';
 import BillingPanel from './BillingPanel';
+import { AppPreloader, ScanOverlay } from './LoaderSuite';
 import {
   ArrowRight, ArrowUpRight, Bell, Check,
   ChevronDown, ChevronRight, CloudUpload, CreditCard,
@@ -17,10 +18,10 @@ import {
 type Page = 'Overview' | 'New analysis' | 'Resume vault' | 'Templates' | 'Billing' | 'Admin command';
 
 function App() {
-  const adminEntry = window.location.pathname.replace(/\/$/, '') === '/admin';
+  const adminEntry = window.location.pathname.replace(/\/$/, '').startsWith('/admin');
   const [isPublic, setIsPublic] = useState(true);
   const [page, setPage] = useState<Page>(adminEntry ? 'Admin command' : 'Overview');
-  const [dark, setDark] = useState(true);
+  const [dark, setDark] = useState(() => window.localStorage.getItem('meridian-theme') !== 'light');
   const [menuOpen, setMenuOpen] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [jd, setJd] = useState('');
@@ -35,6 +36,10 @@ function App() {
   const [authMode, setAuthMode] = useState<AuthMode | null>(null);
   const [sessionUser, setSessionUser] = useState<SessionUser | null>(null);
   const [sessionReady, setSessionReady] = useState(false);
+  const [preloaderVisible, setPreloaderVisible] = useState(true);
+  const [routeLoading, setRouteLoading] = useState(false);
+  const [quickSearchOpen, setQuickSearchOpen] = useState(false);
+  const [quickSearch, setQuickSearch] = useState('');
   const [demoMode, setDemoMode] = useState(false);
   const [analysisHistory, setAnalysisHistory] = useState<SavedAnalysis[]>([]);
   const [paymentNotice, setPaymentNotice] = useState('');
@@ -54,6 +59,23 @@ function App() {
     return () => { active = false; };
   }, []);
   useEffect(() => { fetch('/api/health').then((r) => r.json()).then((data) => setDemoMode(Boolean(data.demoMode))).catch(() => undefined); }, []);
+  useEffect(() => { window.localStorage.setItem('meridian-theme', dark ? 'dark' : 'light'); }, [dark]);
+  useEffect(() => {
+    setRouteLoading(true);
+    const timer = window.setTimeout(() => setRouteLoading(false), 420);
+    return () => window.clearTimeout(timer);
+  }, [page, isPublic]);
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setQuickSearchOpen(true);
+      }
+      if (event.key === 'Escape') setQuickSearchOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
   useEffect(() => {
     if (!sessionUser?.id) { setAnalysisHistory([]); return; }
     fetch('/api/auth/me', { credentials: 'include' }).then((r) => r.json()).then((data) => { if (data.user) setSessionUser((current) => current ? { ...current, ...data.user } : current); }).catch(() => undefined);
@@ -116,7 +138,7 @@ function App() {
     { label: 'Billing', displayLabel: 'Pricing', icon: CreditCard, section: 'ACCOUNT' }, { label: 'Admin Console', icon: ShieldCheck },
   ];
   const openAdminPortal = () => {
-    setPage('Admin command'); window.history.pushState({}, '', '/admin');
+    setPage('Admin command'); window.history.pushState({}, '', sessionUser?.role === 'ADMIN' ? '/admin' : '/admin/login');
     if (sessionUser?.role === 'ADMIN') setIsPublic(false);
     else { setIsPublic(true); setAuthMode('admin-login'); }
   };
@@ -127,7 +149,8 @@ function App() {
     notify(`Welcome, ${user.fullName.split(' ')[0]}.`);
   };
 
-  return isPublic || !sessionReady || !sessionUser ? <><PublicSite paymentNotice={paymentNotice} paymentReceiptUrl={paymentTxn && paymentNotice.startsWith('Payment verified') ? `/api/payments/sabpaisa/${encodeURIComponent(paymentTxn)}/receipt?format=pdf` : undefined} onAdmin={openAdminPortal} onWorkspace={() => { if (sessionUser) setIsPublic(false); else setAuthMode('login'); }} /><AnimatePresence>{authMode && <AuthModal mode={authMode} setMode={setAuthMode} onAuthenticated={handleAuthenticated} />}</AnimatePresence></> : <div className={`app-shell ${dark ? 'theme-dark' : 'theme-light'}`}>
+  const completePreloader = useCallback(() => setPreloaderVisible(false), []);
+  return <><AppPreloader visible={preloaderVisible} onComplete={completePreloader} />{routeLoading && <div className="route-progress" aria-hidden="true"><i /></div>}{isPublic || !sessionReady || !sessionUser ? <><PublicSite paymentNotice={paymentNotice} paymentReceiptUrl={paymentTxn && paymentNotice.startsWith('Payment verified') ? `/api/payments/sabpaisa/${encodeURIComponent(paymentTxn)}/receipt?format=pdf` : undefined} onAdmin={openAdminPortal} onWorkspace={() => { if (sessionUser) setIsPublic(false); else setAuthMode('login'); }} /><AnimatePresence>{authMode && <AuthModal mode={authMode} setMode={setAuthMode} onAuthenticated={handleAuthenticated} />}</AnimatePresence></> : <div className={`app-shell ${dark ? 'theme-dark' : 'theme-light'}`}>
     <aside className={`sidebar ${menuOpen ? 'sidebar-open' : ''}`}>
       <button className="brand-row brand-button" onClick={() => setPage('Overview')}><div className="brand-mark"><span>m</span><i /></div><span className="brand-name">meridian<span className="brand-dot">.</span></span><button className="icon-button mobile-close" onClick={(event) => { event.stopPropagation(); setMenuOpen(false); }}><X size={17} /></button></button>
       <button className="workspace-switch" onClick={() => setAuthMode('login')}><div className="workspace-avatar">{sessionUser?.fullName?.slice(0, 1).toUpperCase() ?? 'A'}</div><div className="workspace-copy"><b>{sessionUser?.fullName ?? 'Alex Morgan'}</b><span>Personal workspace</span></div><ChevronDown size={15} /></button>
@@ -150,7 +173,7 @@ function App() {
     <main className="main-area">
       <header className="topbar">
         <div className="breadcrumbs"><button className="icon-button mobile-menu" onClick={() => setMenuOpen(true)}><Menu size={18} /></button><span>Workspace</span><ChevronRight size={14} /><b>{page}</b></div>
-        <div className="top-actions"><div className="search-box"><Search size={15} /><input aria-label="Search reports" placeholder="Search anything..." /><kbd>⌘ K</kbd></div><button className="icon-button mode-toggle" title="Toggle appearance" onClick={() => setDark(!dark)}>{dark ? <Sun size={17} /> : <Moon size={17} />}</button><button className="icon-button notification" aria-label="Notifications" onClick={() => notify('You’re all caught up.')}><Bell size={17} /><i /></button><button className="top-avatar top-avatar-button" aria-label="Open account" onClick={() => setAuthMode('login')}>{sessionUser?.fullName?.split(' ').map((part) => part[0]).join('').slice(0, 2) ?? 'AM'}</button></div>
+        <div className="top-actions"><button className="search-box search-trigger" onClick={() => { setQuickSearch(''); setQuickSearchOpen(true); }}><Search size={15} /><span>Search scans, companies, or billing</span><kbd>Ctrl K</kbd></button><div className="session-security"><i />SECURED SESSION</div><button className="icon-button mode-toggle" title="Toggle appearance" onClick={() => setDark(!dark)}>{dark ? <Sun size={17} /> : <Moon size={17} />}</button><button className="icon-button notification" aria-label="Notifications" onClick={() => notify('You’re all caught up.')}><Bell size={17} /><i /></button><button className="top-avatar top-avatar-button" aria-label="Open account" onClick={() => setAuthMode('profile')}>{sessionUser?.fullName?.split(' ').map((part) => part[0]).join('').slice(0, 2) ?? 'AM'}</button></div>
       </header>
       <div className="content-wrap">
         {demoMode && page !== 'Admin command' && <div className="local-demo-notice">Read-only demo preview · dashboard changes are temporary. Connect MongoDB Atlas to enable saved scans and account actions.</div>}
@@ -166,9 +189,24 @@ function App() {
         </AnimatePresence>
       </div>
     </main>
+    <MobileBottomNav page={page} onNavigate={(target) => { if (target === 'Admin command') openAdminPortal(); else setPage(target); setMenuOpen(false); }} />
+    <ScanOverlay visible={scanning} />
+    <AnimatePresence>{quickSearchOpen && <QuickSearch query={quickSearch} setQuery={setQuickSearch} reports={analysisHistory} onClose={() => setQuickSearchOpen(false)} onNavigate={(target) => { setPage(target); setQuickSearchOpen(false); }} onOpenReport={(item) => { setQuickSearchOpen(false); openSavedReport(item); }} />}</AnimatePresence>
     <AnimatePresence>{toast && <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 6 }} className="toast"><Check size={16} />{toast}</motion.div>}</AnimatePresence>
     <AnimatePresence>{authMode && <AuthModal mode={authMode} setMode={setAuthMode} onAuthenticated={handleAuthenticated} />}</AnimatePresence>
-  </div>;
+  </div>}</>;
+}
+
+function QuickSearch({query,setQuery,reports,onClose,onNavigate,onOpenReport}:{query:string;setQuery:(value:string)=>void;reports:SavedAnalysis[];onClose:()=>void;onNavigate:(target:Page)=>void;onOpenReport:(item:SavedAnalysis)=>void}){
+  const pages:Page[]=['Overview','New analysis','Resume vault','Templates','Billing','Admin command'];
+  const matches=pages.filter((item)=>item.toLowerCase().includes(query.toLowerCase()));
+  const reportMatches=reports.filter((item)=>`${item.resume} ${item.company??''} ${item.jobTitle??''}`.toLowerCase().includes(query.toLowerCase())).slice(0,4);
+  return <motion.div className="quick-search-backdrop" role="presentation" onMouseDown={(event)=>{if(event.target===event.currentTarget)onClose();}} initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}}><motion.div className="quick-search-dialog" role="dialog" aria-modal="true" aria-label="Workspace search" initial={{opacity:0,y:-10,scale:.98}} animate={{opacity:1,y:0,scale:1}} exit={{opacity:0,y:-6,scale:.98}}><div className="quick-search-input"><Search size={18}/><input autoFocus value={query} onChange={(event)=>setQuery(event.target.value)} placeholder="Search workspace and saved scans"/><button onClick={onClose} aria-label="Close search"><X size={17}/></button></div><div className="quick-search-results">{matches.length>0&&<><div className="quick-search-label">WORKSPACE</div>{matches.map((item)=><button key={item} onClick={()=>onNavigate(item)}><span className="quick-search-icon"><LayoutDashboard size={15}/></span><span>{item==='New analysis'?'Start a new analysis':item==='Billing'?'Pricing and payments':item==='Admin command'?'Admin command center':item}</span><ArrowRight size={14}/></button>)}</>}{reportMatches.length>0&&<><div className="quick-search-label">SAVED ANALYSES</div>{reportMatches.map((item)=><button key={item.id} onClick={()=>onOpenReport(item)}><span className="quick-search-icon"><FileCheck2 size={15}/></span><span>{item.jobTitle??item.resume}<small>{item.company??item.resume}</small></span><b>{item.overallScore}</b></button>)}</>}{!matches.length&&!reportMatches.length&&<div className="quick-search-empty">No matching pages or saved analyses.</div>}</div><div className="quick-search-hint"><span>Navigate with search</span><kbd>ESC</kbd></div></motion.div></motion.div>;
+}
+
+function MobileBottomNav({page,onNavigate}:{page:Page;onNavigate:(page:Page)=>void}){
+  const items:[Page,string,typeof LayoutDashboard][]=[['Overview','Overview',LayoutDashboard],['New analysis','Scan',Target],['Resume vault','Vault',FileCheck2],['Billing','Pricing',CreditCard],['Admin command','Console',ShieldCheck]];
+  return <nav className="mobile-bottom-nav" aria-label="Workspace navigation">{items.map(([target,label,Icon])=><button key={target} className={page===target?'mobile-bottom-active':''} onClick={()=>onNavigate(target)} aria-current={page===target?'page':undefined}><Icon size={17}/><span>{label}</span></button>)}</nav>;
 }
 
 function PageHeading({ eyebrow, title, subtitle, action }: { eyebrow: string; title: React.ReactNode; subtitle: string; action?: React.ReactNode }) {
