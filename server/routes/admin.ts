@@ -9,6 +9,24 @@ import { getAIProviderLabel } from '../services/ai.js';
 
 export const adminRouter = Router();
 adminRouter.use(requireAdmin);
+adminRouter.use(async (req, res, next) => {
+  try {
+    const session = (req as SessionRequest).sessionUser!;
+    const staff = await prisma.adminStaffRole.findUnique({ where: { userId: session.id } });
+    if (!staff || staff.role === 'SUPER_ADMIN') return next();
+    const scopes = Array.isArray(staff.scopes) ? staff.scopes.filter((item): item is string => typeof item === 'string') : [];
+    if (staff.role === 'SUPPORT_AGENT') {
+      if (scopes.includes('users-read') && req.method === 'GET' && (req.path === '/users' || /^\/users\/[^/]+\/assets(?:\/[^/]+\/download)?$/.test(req.path))) return next();
+      if (req.method === 'PATCH' && /^\/users\/[^/]+$/.test(req.path)) {
+        const body = req.body as Record<string, unknown>;
+        if (scopes.includes('credit-grant') && Object.keys(body).length === 1 && Number.isInteger(body.creditDelta) && Number(body.creditDelta) > 0 && Number(body.creditDelta) <= 2) return next();
+      }
+      return res.status(403).json({ error: 'Support Agent scope does not allow this admin action.' });
+    }
+    if (staff.role === 'FINANCE_ANALYST' && scopes.includes('ledger-read') && req.method === 'GET' && (req.path === '/overview' || req.path === '/payments')) return next();
+    return res.status(403).json({ error: 'Finance Analyst scope does not allow this admin action.' });
+  } catch (error) { next(error); }
+});
 adminRouter.use((req, res, next) => {
   if (!isLocalDemoEnabled()) return next();
   if (req.method !== 'GET') return res.status(503).json({ error: 'Local demo mode is read-only. Connect MongoDB Atlas to save admin changes.' });

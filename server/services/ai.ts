@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { runtimeTelemetry } from './telemetry.js';
 
 export type ResumeAudit = {
   overallScore: number;
@@ -89,12 +90,14 @@ function providerSignal(): AbortSignal {
 async function requestGemini(prompt: string, model: string): Promise<string> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw new Error('Gemini API is not configured. Add GEMINI_API_KEY to the server environment.');
+  runtimeTelemetry.geminiRequests++;
   const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json', temperature: 0.15 } }),
     signal: providerSignal(),
   });
   if (!response.ok) {
+    if (response.status === 429) runtimeTelemetry.rateLimitHits++;
     const detail = await response.text();
     const error = new Error(`Gemini ${response.status}: ${detail.slice(0, 400)}`) as Error & { status?: number };
     error.status = response.status;
@@ -108,12 +111,14 @@ async function requestGemini(prompt: string, model: string): Promise<string> {
 
 async function requestGrok(prompt: string, model: string): Promise<string> {
   if (!process.env.GROK_API_KEY) throw new Error('Grok is selected but GROK_API_KEY is not configured.');
+  runtimeTelemetry.grokRequests++;
   const response = await fetch('https://api.x.ai/v1/chat/completions', {
     method: 'POST', headers: { Authorization: `Bearer ${process.env.GROK_API_KEY}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ model, messages: [{ role: 'system', content: 'Return valid JSON only.' }, { role: 'user', content: prompt }], temperature: 0.15, response_format: { type: 'json_object' } }),
     signal: providerSignal(),
   });
   if (!response.ok) {
+    if (response.status === 429) runtimeTelemetry.rateLimitHits++;
     const error = new Error(`Grok ${response.status}: ${(await response.text()).slice(0, 300)}`) as Error & { status?: number };
     error.status = response.status;
     throw error;
@@ -127,15 +132,17 @@ async function requestGrok(prompt: string, model: string): Promise<string> {
 async function requestPlainText(prompt: string, provider: string, model: string): Promise<string> {
   if (provider === 'grok') {
     if (!process.env.GROK_API_KEY) throw new Error('Grok is selected but GROK_API_KEY is not configured.');
+    runtimeTelemetry.grokRequests++;
     const response = await fetch('https://api.x.ai/v1/chat/completions', { method: 'POST', headers: { Authorization: `Bearer ${process.env.GROK_API_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ model, messages: [{ role: 'system', content: 'Follow the user’s requested format. Do not invent resume facts.' }, { role: 'user', content: prompt }], temperature: 0.25 }), signal: providerSignal() });
-    if (!response.ok) { const error = new Error(`Grok ${response.status}: ${(await response.text()).slice(0, 300)}`) as Error & { status?: number }; error.status = response.status; throw error; }
+    if (!response.ok) { if (response.status === 429) runtimeTelemetry.rateLimitHits++; const error = new Error(`Grok ${response.status}: ${(await response.text()).slice(0, 300)}`) as Error & { status?: number }; error.status = response.status; throw error; }
     const data = await response.json() as { choices?: { message?: { content?: string } }[] };
     const text = data.choices?.[0]?.message?.content?.trim(); if (!text) throw new Error('Grok returned an empty response.'); return text;
   }
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw new Error('Gemini API is not configured. Add GEMINI_API_KEY to the server environment.');
+  runtimeTelemetry.geminiRequests++;
   const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: 0.25 } }), signal: providerSignal() });
-  if (!response.ok) { const error = new Error(`Gemini ${response.status}: ${(await response.text()).slice(0, 300)}`) as Error & { status?: number }; error.status = response.status; throw error; }
+  if (!response.ok) { if (response.status === 429) runtimeTelemetry.rateLimitHits++; const error = new Error(`Gemini ${response.status}: ${(await response.text()).slice(0, 300)}`) as Error & { status?: number }; error.status = response.status; throw error; }
   const data = await response.json() as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
   const text = data.candidates?.[0]?.content?.parts?.map((part) => part.text ?? '').join('').trim(); if (!text) throw new Error('Gemini returned an empty response.'); return text;
 }
@@ -229,9 +236,18 @@ async function analyzeWithGrok(prompt: string, maxAttempts = 3): Promise<{ provi
   throw last instanceof Error ? last : new Error('Grok resume analysis failed.');
 }
 
-function rankAudit(result: ResumeAudit, hasJobDescription: boolean): number {
-  const dimensions = Object.values(result.competency);
-  const competencyAverage = dimensions.reduce((sum, score) => sum + score, 0) / dimensions.length;
+function rankAudit(result: ResumeAudit, hasJobDescription: boolean, rubricWeights?: Record<string, number>): number {
+  const fallbackWeights = { formatting: 20, keywords: 30, quantifiedImpact: 20, actionVerbs: 15, domainFit: 15 };
+  const weights = rubricWeights ?? fallbackWeights;
+  const dimensions: [number, number][] = [
+    [result.competency.parseability, weights.formatting ?? 20],
+    [result.competency.keywordMatch, weights.keywords ?? 30],
+    [result.competency.quantifiedImpact, weights.quantifiedImpact ?? 20],
+    [result.competency.clarity, weights.actionVerbs ?? 15],
+    [result.competency.domainRelevance, weights.domainFit ?? 15],
+  ];
+  const weightTotal = dimensions.reduce((sum, [, weight]) => sum + Math.max(0, weight), 0) || 100;
+  const competencyAverage = dimensions.reduce((sum, [score, weight]) => sum + score * Math.max(0, weight), 0) / weightTotal;
   const core = hasJobDescription
     ? result.overallScore * .45 + (result.matchScore ?? result.overallScore) * .35 + competencyAverage * .20
     : result.overallScore * .65 + competencyAverage * .35;
@@ -252,7 +268,8 @@ export function getAIProviderLabel(): string {
   return 'No AI provider configured';
 }
 
-export async function analyzeResume(input: { resumeText: string; jobDescription?: string; company?: string; jobTitle?: string }) {
+export async function analyzeResume(input: { resumeText: string; jobDescription?: string; company?: string; jobTitle?: string; evaluationPrompt?: string; strictness?: string; rubricWeights?: Record<string, number> }) {
+  const auditStartedAt = Date.now();
   const configured = configuredProviders();
   if (!configured.length) throw new Error('AI is not configured. Add GEMINI_API_KEY or GROK_API_KEY to the server environment.');
   const compare = configured.length === 2 && process.env.AI_COMPARE_MODELS?.toLowerCase() !== 'false';
@@ -260,12 +277,14 @@ export async function analyzeResume(input: { resumeText: string; jobDescription?
   const ordered = [preference, ...configured.filter((provider) => provider !== preference)].filter((provider) => configured.includes(provider));
   const cacheKey = createHash('sha256').update([
     input.resumeText, input.jobDescription ?? '', input.company ?? '', input.jobTitle ?? '',
+    input.evaluationPrompt ?? '', input.strictness ?? 'BALANCED', JSON.stringify(input.rubricWeights ?? {}),
     `compare:${compare}`, ...ordered.map((provider) => `${provider}:${modelsFor(provider).join(',')}`),
   ].join('\u0000')).digest('hex');
   const cached = memoryCache.get(cacheKey);
-  if (cached) return { ...cached, cacheKey, cacheHit: true };
+  if (cached) { runtimeTelemetry.cacheHits++; return { ...cached, cacheKey, cacheHit: true }; }
+  runtimeTelemetry.cacheMisses++;
 
-  const prompt = `${outputSpec}\n\nAudit this resume. Be careful to distinguish content analysis from layout analysis: extracted text cannot prove columns or visual font size. Overall ATS health should assess section conventions, contact readability, chronology, writing quality, measurable outcomes, and general role readiness. Match score is null when no job description is provided. ${input.company ? `Target company: ${input.company}.` : ''} ${input.jobTitle ? `Target role: ${input.jobTitle}.` : ''}\n\nJOB DESCRIPTION:\n${input.jobDescription?.slice(0, 18_000) || '[Not provided]'}\n\nRESUME TEXT:\n${input.resumeText.slice(0, 40_000)}`;
+  const prompt = `${outputSpec}\n\n${input.evaluationPrompt?.slice(0, 12_000) ?? 'Audit this resume using evidence-based ATS standards.'}\nStrictness: ${input.strictness ?? 'BALANCED'}. Rubric weights: ${JSON.stringify(input.rubricWeights ?? { formatting: 20, keywords: 30, quantifiedImpact: 20, actionVerbs: 15, domainFit: 15 })}. Use these weights when assigning scores. Be careful to distinguish content analysis from layout analysis: extracted text cannot prove columns or visual font size. Overall ATS health should assess section conventions, contact readability, chronology, writing quality, measurable outcomes, and general role readiness. Match score is null when no job description is provided. ${input.company ? `Target company: ${input.company}.` : ''} ${input.jobTitle ? `Target role: ${input.jobTitle}.` : ''}\n\nJOB DESCRIPTION:\n${input.jobDescription?.slice(0, 18_000) || '[Not provided]'}\n\nRESUME TEXT:\n${input.resumeText.slice(0, 40_000)}`;
   const analyzeProvider = (provider: AIProvider, dualRun = compare) => provider === 'GEMINI'
     ? analyzeWithGemini(prompt, dualRun ? 1 : 3)
     : analyzeWithGrok(prompt, dualRun ? 1 : 3);
@@ -284,7 +303,7 @@ export async function analyzeResume(input: { resumeText: string; jobDescription?
   }
   if (!candidates.length) throw new Error('Both configured AI providers were unavailable or returned an invalid audit. Please try again shortly.');
 
-  const ranked = candidates.map((candidate) => ({ ...candidate, qualityScore: rankAudit(candidate.result, Boolean(input.jobDescription?.trim())) }));
+  const ranked = candidates.map((candidate) => ({ ...candidate, qualityScore: rankAudit(candidate.result, Boolean(input.jobDescription?.trim()), input.rubricWeights) }));
   ranked.sort((left, right) => right.qualityScore - left.qualityScore || Number(right.provider === preference) - Number(left.provider === preference));
   const selected = ranked[0];
   const comparison: AIComparison = {
@@ -292,6 +311,8 @@ export async function analyzeResume(input: { resumeText: string; jobDescription?
     candidates: ranked.map(({ provider, model, qualityScore }) => ({ provider, model, qualityScore })),
   };
   const value: CachedAudit = { result: selected.result, provider: selected.provider, model: selected.model, comparison };
+  runtimeTelemetry.auditRuns++;
+  runtimeTelemetry.auditLatencyTotalMs += Date.now() - auditStartedAt;
   memoryCache.set(cacheKey, value);
   if (memoryCache.size > 500) memoryCache.delete(memoryCache.keys().next().value!);
   return { ...value, cacheKey, cacheHit: false };

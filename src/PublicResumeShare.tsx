@@ -1,0 +1,9 @@
+import { useEffect, useState } from 'react';
+import { Download, FileText, LockKeyhole, ShieldCheck } from 'lucide-react';
+
+export default function PublicResumeShare({token}:{token:string}){
+  const [data,setData]=useState<{resumeName:string;company:string|null;roleTitle:string|null;overallScore:number;matchScore:number|null;downloadUrl:string}|null>(null);
+  const [error,setError]=useState('');
+  useEffect(()=>{let live=true;fetch(`/api/phase2/public/share/${encodeURIComponent(token)}`).then(async response=>{const result=await response.json();if(!response.ok)throw new Error(result.error??'This resume link is unavailable.');if(live)setData(result);}).catch(problem=>{if(live)setError(problem instanceof Error?problem.message:'This resume link is unavailable.');});return()=>{live=false;};},[token]);
+  return <main className="p2-shared-page"><div className="p2-shared-card"><div className="p2-shared-brand"><span className="public-mark">m</span><b>meridian<span>.</span></b></div><div className="section-kicker">SHARED RESUME</div>{data?<><div className="p2-shared-file"><FileText size={22}/><div><h1>{data.roleTitle||data.resumeName}</h1><p>{data.resumeName}{data.company?` · ${data.company}`:''}</p></div></div><div className="p2-shared-scores"><div><b>{data.overallScore}</b><span>Overall ATS</span></div>{data.matchScore!==null&&<div><b>{data.matchScore}</b><span>Role match</span></div>}</div><a className="button button-primary" href={data.downloadUrl}><Download size={15}/>Download resume</a><div className="p2-shared-privacy"><ShieldCheck size={14}/>This link is controlled by its owner and may expire or be revoked.</div></>:error?<div className="p2-shared-error"><LockKeyhole size={21}/><h1>Resume unavailable</h1><p>{error}</p></div>:<div className="p2-shared-loading">Loading secure resume link…</div>}</div></main>;
+}

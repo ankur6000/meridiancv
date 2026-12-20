@@ -6,16 +6,19 @@ import AdminPanel from './AdminPanel';
 import ReportView from './ReportView';
 import OverviewPanel, { type SavedAnalysis } from './OverviewPanel';
 import BillingPanel from './BillingPanel';
+import Phase2Workspace from './Phase2Workspace';
+import PublicResumeShare from './PublicResumeShare';
 import { AppPreloader, ScanOverlay } from './LoaderSuite';
 import {
   ArrowRight, ArrowUpRight, Bell, Check,
   ChevronDown, ChevronRight, CloudUpload, CreditCard,
   FileCheck2, LayoutDashboard, LifeBuoy, LockKeyhole,
-  Menu, Moon, MoreHorizontal, Plus, Search, ShieldCheck, Sparkles,
+  Menu, Megaphone, Moon, MoreHorizontal, Plus, Search, ShieldCheck, Sparkles,
   Sun, Target, WandSparkles, X,
 } from 'lucide-react';
 
-type Page = 'Overview' | 'New analysis' | 'Resume vault' | 'Templates' | 'Billing' | 'Admin command';
+type Page = 'Overview' | 'New analysis' | 'Resume vault' | 'Templates' | 'Career suite' | 'Billing' | 'Admin command';
+type WorkspaceNotification={id:string;title:string;body:string;readAt:string|null;createdAt:string};
 
 function App() {
   const adminEntry = window.location.pathname.replace(/\/$/, '').startsWith('/admin');
@@ -44,6 +47,11 @@ function App() {
   const [analysisHistory, setAnalysisHistory] = useState<SavedAnalysis[]>([]);
   const [paymentNotice, setPaymentNotice] = useState('');
   const [paymentTxn, setPaymentTxn] = useState('');
+  const [maintenanceMode, setMaintenanceMode] = useState(false);
+  const [announcement, setAnnouncement] = useState<{id:string;message:string;audience:string;dismissible:boolean}|null>(null);
+  const [announcementDismissed, setAnnouncementDismissed] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [notifications, setNotifications] = useState<WorkspaceNotification[]>([]);
   const uploadRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -59,6 +67,7 @@ function App() {
     return () => { active = false; };
   }, []);
   useEffect(() => { fetch('/api/health').then((r) => r.json()).then((data) => setDemoMode(Boolean(data.demoMode))).catch(() => undefined); }, []);
+  useEffect(() => { let active=true; fetch('/api/phase2/announcement').then((r)=>r.json()).then((data)=>{if(!active)return;setMaintenanceMode(Boolean(data.maintenanceMode));setAnnouncement(data.announcement??null);}).catch(()=>undefined); return()=>{active=false;}; }, []);
   useEffect(() => { window.localStorage.setItem('meridian-theme', dark ? 'dark' : 'light'); }, [dark]);
   useEffect(() => {
     setRouteLoading(true);
@@ -82,6 +91,10 @@ function App() {
     fetch('/api/analyze/history', { credentials: 'include' }).then((r) => r.json()).then((data) => setAnalysisHistory(Array.isArray(data.items) ? data.items : [])).catch(() => setAnalysisHistory([]));
   }, [sessionUser?.id]);
   useEffect(() => {
+    if (!sessionUser?.id) { setNotifications([]); return; }
+    fetch('/api/phase2/notifications',{credentials:'include'}).then(response=>response.ok?response.json():null).then(data=>{if(data?.items)setNotifications(data.items);}).catch(()=>undefined);
+  },[sessionUser?.id]);
+  useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const txn = params.get('merchantTxnId') ?? params.get('merchant_txn_id');
     if (!txn) return;
@@ -99,6 +112,9 @@ function App() {
     setToast(message);
     window.setTimeout(() => setToast(''), 2800);
   };
+  const toggleNotifications=()=>{const open=!notificationsOpen;setNotificationsOpen(open);if(open)fetch('/api/phase2/notifications',{credentials:'include'}).then(response=>response.ok?response.json():null).then(data=>{if(data?.items)setNotifications(data.items);}).catch(()=>undefined);};
+  const markNotificationRead=(item:WorkspaceNotification)=>{if(item.readAt)return;setNotifications(items=>items.map(current=>current.id===item.id?{...current,readAt:new Date().toISOString()}:current));void fetch(`/api/phase2/notifications/${encodeURIComponent(item.id)}/read`,{method:'PATCH',credentials:'include'}).catch(()=>undefined);};
+  const markAllNotificationsRead=()=>{setNotifications(items=>items.map(item=>({...item,readAt:item.readAt??new Date().toISOString()})));void fetch('/api/phase2/notifications/read-all',{method:'PATCH',credentials:'include'}).catch(()=>undefined);};
   const chooseFile = (chosen: File | undefined) => {
     if (!chosen) return;
     const allowed = ['application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'];
@@ -137,6 +153,7 @@ function App() {
     { label: 'Overview', icon: LayoutDashboard, section: 'WORKSPACE' },
     { label: 'New analysis', icon: Target }, { label: 'Resume vault', icon: FileCheck2 },
     { label: 'Templates', icon: WandSparkles, section: 'CAREER TOOLS' },
+    { label: 'Career suite', displayLabel: 'Career suite', icon: Sparkles },
     { label: 'Billing', displayLabel: 'Pricing', icon: CreditCard, section: 'ACCOUNT' }, { label: 'Admin Console', icon: ShieldCheck },
   ];
   const openAdminPortal = () => {
@@ -152,7 +169,11 @@ function App() {
   };
 
   const completePreloader = useCallback(() => setPreloaderVisible(false), []);
-  return <><AppPreloader visible={preloaderVisible} onComplete={completePreloader} />{routeLoading && <div className="route-progress" aria-hidden="true"><i /></div>}{isPublic || !sessionReady || !sessionUser ? <><PublicSite paymentNotice={paymentNotice} paymentReceiptUrl={paymentTxn && paymentNotice.startsWith('Payment verified') ? `/api/payments/sabpaisa/${encodeURIComponent(paymentTxn)}/receipt?format=pdf` : undefined} onAdmin={openAdminPortal} onWorkspace={() => { if (sessionUser) setIsPublic(false); else setAuthMode('login'); }} /><AnimatePresence>{authMode && <AuthModal mode={authMode} setMode={setAuthMode} onAuthenticated={handleAuthenticated} />}</AnimatePresence></> : <div className={`app-shell ${dark ? 'theme-dark' : 'theme-light'}`}>
+  const publicShareToken = window.location.pathname.match(/^\/share\/([A-Za-z0-9_-]+)\/?$/)?.[1];
+  if (publicShareToken) return <PublicResumeShare token={publicShareToken}/>;
+  if (maintenanceMode && isPublic && sessionUser?.role !== 'ADMIN' && !adminEntry) return <div className="p2-maintenance"><div className="p2-maintenance-card"><div className="public-mark">m</div><div className="section-kicker">MERIDIAN · TEMPORARY MAINTENANCE</div><h1>We’ll be back shortly.</h1><p>We’re making a few improvements. Your private resume files and account remain protected.</p><a className="button button-primary" href="mailto:upadhyayankur303@gmail.com">Contact support <ArrowRight size={14}/></a></div></div>;
+  const showAnnouncement=Boolean(announcement&&!announcementDismissed&&((announcement.audience==='ALL_VISITORS')||(announcement.audience==='DASHBOARD_ONLY'&&!isPublic)||(announcement.audience==='FREE_USERS'&&sessionUser&&(sessionUser.scanCredits??0)>0)));
+  return <><AppPreloader visible={preloaderVisible} onComplete={completePreloader} />{showAnnouncement&&announcement&&<div className="p2-site-banner"><Megaphone size={14}/><span>{announcement.message}</span>{announcement.dismissible&&<button onClick={()=>setAnnouncementDismissed(true)} aria-label="Dismiss announcement"><X size={14}/></button>}</div>}{routeLoading && <div className="route-progress" aria-hidden="true"><i /></div>}{isPublic || !sessionReady || !sessionUser ? <><PublicSite paymentNotice={paymentNotice} paymentReceiptUrl={paymentTxn && paymentNotice.startsWith('Payment verified') ? `/api/payments/sabpaisa/${encodeURIComponent(paymentTxn)}/receipt?format=pdf` : undefined} onAdmin={openAdminPortal} onWorkspace={() => { if (sessionUser) setIsPublic(false); else setAuthMode('login'); }} /><AnimatePresence>{authMode && <AuthModal mode={authMode} setMode={setAuthMode} onAuthenticated={handleAuthenticated} />}</AnimatePresence></> : <div className={`app-shell ${dark ? 'theme-dark' : 'theme-light'}`}>
     <aside className={`sidebar ${menuOpen ? 'sidebar-open' : ''}`}>
       <button className="brand-row brand-button" onClick={() => setPage('Overview')}><div className="brand-mark"><span>m</span><i /></div><span className="brand-name">meridian<span className="brand-dot">.</span></span><button className="icon-button mobile-close" onClick={(event) => { event.stopPropagation(); setMenuOpen(false); }}><X size={17} /></button></button>
       <button className="workspace-switch" onClick={() => setAuthMode('login')}><div className="workspace-avatar">{sessionUser?.fullName?.slice(0, 1).toUpperCase() ?? 'A'}</div><div className="workspace-copy"><b>{sessionUser?.fullName ?? 'Alex Morgan'}</b><span>Personal workspace</span></div><ChevronDown size={15} /></button>
@@ -175,7 +196,7 @@ function App() {
     <main className="main-area">
       <header className="topbar">
         <div className="breadcrumbs"><button className="icon-button mobile-menu" onClick={() => setMenuOpen(true)}><Menu size={18} /></button><span>Workspace</span><ChevronRight size={14} /><b>{page}</b></div>
-        <div className="top-actions"><button className="search-box search-trigger" onClick={() => { setQuickSearch(''); setQuickSearchOpen(true); }}><Search size={15} /><span>Search scans, companies, or billing</span><kbd>Ctrl K</kbd></button><div className="session-security"><i />SECURED SESSION</div><button className="icon-button mode-toggle" title="Toggle appearance" onClick={() => setDark(!dark)}>{dark ? <Sun size={17} /> : <Moon size={17} />}</button><button className="icon-button notification" aria-label="Notifications" onClick={() => notify('You’re all caught up.')}><Bell size={17} /><i /></button><button className="top-avatar top-avatar-button" aria-label="Open account" onClick={() => setAuthMode('profile')}>{sessionUser?.fullName?.split(' ').map((part) => part[0]).join('').slice(0, 2) ?? 'AM'}</button></div>
+        <div className="top-actions"><button className="search-box search-trigger" onClick={() => { setQuickSearch(''); setQuickSearchOpen(true); }}><Search size={15} /><span>Search scans, companies, or billing</span><kbd>Ctrl K</kbd></button><div className="session-security"><i />SECURED SESSION</div><button className="icon-button mode-toggle" title="Toggle appearance" onClick={() => setDark(!dark)}>{dark ? <Sun size={17} /> : <Moon size={17} />}</button><div className="p2-notification-wrap"><button className="icon-button notification" aria-label="Notifications" aria-expanded={notificationsOpen} onClick={toggleNotifications}><Bell size={17} />{notifications.some(item=>!item.readAt)&&<i />}</button>{notificationsOpen&&<div className="p2-notification-panel"><div><b>Notifications</b><button onClick={markAllNotificationsRead}>Mark all read</button></div>{notifications.length?notifications.map(item=><button className={`p2-notification-item ${item.readAt?'':'unread'}`} key={item.id} onClick={()=>markNotificationRead(item)}><b>{item.title}</b><span>{item.body}</span><small>{new Date(item.createdAt).toLocaleString()}</small></button>):<p>You’re all caught up.</p>}</div>}</div><button className="top-avatar top-avatar-button" aria-label="Open account" onClick={() => setAuthMode('profile')}>{sessionUser?.fullName?.split(' ').map((part) => part[0]).join('').slice(0, 2) ?? 'AM'}</button></div>
       </header>
       <div className="content-wrap">
         {demoMode && page !== 'Admin command' && <div className="local-demo-notice">Read-only demo preview · dashboard changes are temporary. Connect MongoDB Atlas to enable saved scans and account actions.</div>}
@@ -185,6 +206,7 @@ function App() {
             {page === 'New analysis' && <Analysis file={file} jd={jd} setJd={setJd} company={company} setCompany={setCompany} jobTitle={jobTitle} setJobTitle={setJobTitle} scanning={scanning} report={report} reportVersion={reportVersion} scanError={scanError} uploadRef={uploadRef} dragging={dragging} setDragging={setDragging} chooseFile={chooseFile} runScan={runScan} notify={notify} />}
             {page === 'Resume vault' && <Vault reports={analysisHistory} onOpen={openSavedReport} onNew={() => { setPage('New analysis'); setReport(false); }} />}
             {page === 'Templates' && <Templates notify={notify} />}
+            {page === 'Career suite' && <Phase2Workspace reports={analysisHistory} notify={notify} />}
             {page === 'Billing' && <BillingPanel notify={notify} user={sessionUser} onSignIn={() => setAuthMode('login')} onProfile={() => setAuthMode('profile')} onRefresh={() => { fetch('/api/auth/me', { credentials: 'include' }).then((r) => r.json()).then((data) => { if (data.user) setSessionUser(data.user); }).catch(() => undefined); }} />}
             {page === 'Admin command' && <AdminPanel notify={notify} isAdmin={sessionUser?.role === 'ADMIN'} onSignIn={() => setAuthMode('admin-login')} />}
           </motion.section>
@@ -200,14 +222,14 @@ function App() {
 }
 
 function QuickSearch({query,setQuery,reports,onClose,onNavigate,onOpenReport}:{query:string;setQuery:(value:string)=>void;reports:SavedAnalysis[];onClose:()=>void;onNavigate:(target:Page)=>void;onOpenReport:(item:SavedAnalysis)=>void}){
-  const pages:Page[]=['Overview','New analysis','Resume vault','Templates','Billing','Admin command'];
+  const pages:Page[]=['Overview','New analysis','Resume vault','Templates','Career suite','Billing','Admin command'];
   const matches=pages.filter((item)=>item.toLowerCase().includes(query.toLowerCase()));
   const reportMatches=reports.filter((item)=>`${item.resume} ${item.company??''} ${item.jobTitle??''}`.toLowerCase().includes(query.toLowerCase())).slice(0,4);
   return <motion.div className="quick-search-backdrop" role="presentation" onMouseDown={(event)=>{if(event.target===event.currentTarget)onClose();}} initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}}><motion.div className="quick-search-dialog" role="dialog" aria-modal="true" aria-label="Workspace search" initial={{opacity:0,y:-10,scale:.98}} animate={{opacity:1,y:0,scale:1}} exit={{opacity:0,y:-6,scale:.98}}><div className="quick-search-input"><Search size={18}/><input autoFocus value={query} onChange={(event)=>setQuery(event.target.value)} placeholder="Search workspace and saved scans"/><button onClick={onClose} aria-label="Close search"><X size={17}/></button></div><div className="quick-search-results">{matches.length>0&&<><div className="quick-search-label">WORKSPACE</div>{matches.map((item)=><button key={item} onClick={()=>onNavigate(item)}><span className="quick-search-icon"><LayoutDashboard size={15}/></span><span>{item==='New analysis'?'Start a new analysis':item==='Billing'?'Pricing and payments':item==='Admin command'?'Admin command center':item}</span><ArrowRight size={14}/></button>)}</>}{reportMatches.length>0&&<><div className="quick-search-label">SAVED ANALYSES</div>{reportMatches.map((item)=><button key={item.id} onClick={()=>onOpenReport(item)}><span className="quick-search-icon"><FileCheck2 size={15}/></span><span>{item.jobTitle??item.resume}<small>{item.company??item.resume}</small></span><b>{item.overallScore}</b></button>)}</>}{!matches.length&&!reportMatches.length&&<div className="quick-search-empty">No matching pages or saved analyses.</div>}</div><div className="quick-search-hint"><span>Navigate with search</span><kbd>ESC</kbd></div></motion.div></motion.div>;
 }
 
 function MobileBottomNav({page,onNavigate}:{page:Page;onNavigate:(page:Page)=>void}){
-  const items:[Page,string,typeof LayoutDashboard][]=[['Overview','Overview',LayoutDashboard],['New analysis','Scan',Target],['Resume vault','Vault',FileCheck2],['Billing','Pricing',CreditCard],['Admin command','Console',ShieldCheck]];
+  const items:[Page,string,typeof LayoutDashboard][]=[['Overview','Overview',LayoutDashboard],['New analysis','Scan',Target],['Career suite','Tools',Sparkles],['Billing','Pricing',CreditCard],['Admin command','Console',ShieldCheck]];
   return <nav className="mobile-bottom-nav" aria-label="Workspace navigation">{items.map(([target,label,Icon])=><button key={target} className={page===target?'mobile-bottom-active':''} onClick={()=>onNavigate(target)} aria-current={page===target?'page':undefined}><Icon size={17}/><span>{label}</span></button>)}</nav>;
 }
 

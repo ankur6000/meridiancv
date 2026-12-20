@@ -9,6 +9,7 @@ import './overrides.css';
 import './typography.css';
 import './mobile.css';
 import './redesign.css';
+import './phase2.css';
 
 const app = <React.StrictMode><App /></React.StrictMode>;
 const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;

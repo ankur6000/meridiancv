@@ -22,7 +22,7 @@ export default function AuthModal({ mode, setMode, onAuthenticated }: { mode: Au
     const form = Object.fromEntries(new FormData(event.currentTarget).entries());
     try {
       if (mode === 'register') {
-        const response = await fetch('/api/auth/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...form, experienceYears: Number(form.experienceYears) }) });
+        const response = await fetch('/api/auth/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...form, experienceYears: Number(form.experienceYears), referralCode: new URLSearchParams(window.location.search).get('ref') ?? undefined }) });
         const data = await response.json(); if (!response.ok) throw new Error(data.error);
         setEmail(String(form.email)); setDevOtp(data.devOtp ?? ''); setMode('verify'); setSuccess(data.devOtp ? 'Development code shown below.' : 'Check your inbox for a six-digit code.');
       } else if (mode === 'profile') {
@@ -51,7 +51,7 @@ export default function AuthModal({ mode, setMode, onAuthenticated }: { mode: Au
     if (!credential) return;
     setBusy(true); setError('');
     try {
-      const response = await fetch('/api/auth/google', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include', body: JSON.stringify({ credential }) });
+      const response = await fetch('/api/auth/google', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include', body: JSON.stringify({ credential, referralCode: new URLSearchParams(window.location.search).get('ref') ?? undefined }) });
       const data = await response.json(); if (!response.ok) throw new Error(data.error);
       if (data.onboardingRequired) { setFullName(data.user.fullName); setEmail(data.user.email); setMode('profile'); setSuccess('Complete your contact and address details to continue.'); return; }
       onAuthenticated(data.user);

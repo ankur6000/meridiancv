@@ -27,7 +27,7 @@ async function applyPromo(codeRaw: string, basePaise: number) {
   return { promo, discountPaise: Math.min(basePaise, discountPaise) } as const;
 }
 
-paymentRouter.post('/promo/validate', requireSession, async (req, res, next) => {
+paymentRouter.post('/promo/validate', rateLimit({ namespace: 'promo-validation', windowMs: 5 * 60 * 1000, max: 12 }), requireSession, async (req, res, next) => {
   try {
     const input = z.object({ code: z.string().min(2).max(32) }).safeParse(req.body);
     if (!input.success) return res.status(400).json({ error: 'Enter a promo code.' });
@@ -62,11 +62,14 @@ paymentRouter.post('/initiate', rateLimit({ namespace: 'payment-initiate', windo
       userId, promoCodeId: promoId, clientTxnId: txnId, baseAmountPaise: pricing.amountPaise,
       discountPaise, paidAmountPaise, description: pricing.description, status: paidAmountPaise === 0 ? 'SUCCESS' : 'CREATED',
     } });
+    void prisma.userEvent.create({ data: { userId, kind: 'UPGRADE_CLICKED', metadata: { clientTxnId: txnId } } }).catch(() => undefined);
     if (paidAmountPaise === 0) {
       await prisma.$transaction([
         prisma.user.update({ where: { id: userId }, data: { scanCredits: { increment: 1 } } }),
         ...(promoId ? [prisma.promoCode.update({ where: { id: promoId }, data: { usedCount: { increment: 1 } } })] : []),
       ]);
+      const previousSuccess = await prisma.payment.count({ where: { userId, status: 'SUCCESS', id: { not: payment.id } } });
+      void prisma.userEvent.createMany({ data: [{ userId, kind: 'PAYMENT_COMPLETED', metadata: { clientTxnId: txnId } }, ...(previousSuccess > 0 ? [{ userId, kind: 'REPEAT_CUSTOMER', metadata: { clientTxnId: txnId } }] : [])] }).catch(() => undefined);
       return res.json({ free: true, creditGranted: true, clientTxnId: txnId, message: 'Your analysis credit is ready.' });
     }
     const baseUrl = process.env.SABPAISA_BASE_URL;
@@ -99,7 +102,7 @@ paymentRouter.post('/initiate', rateLimit({ namespace: 'payment-initiate', windo
   } catch (error) { next(error); }
 });
 
-async function verifyAndSettle(merchantTxnId: string) {
+export async function verifyAndSettle(merchantTxnId: string) {
   const payment = await prisma.payment.findUnique({ where: { clientTxnId: merchantTxnId } });
   if (!payment) return { status: 'UNKNOWN' };
   if (payment.status === 'SUCCESS') return { status: 'SUCCESS', alreadySettled: true, payment };
@@ -109,23 +112,37 @@ async function verifyAndSettle(merchantTxnId: string) {
     method: 'POST', headers: { 'X-Api-Key': process.env.SABPAISA_API_KEY, 'Content-Type': 'application/json' },
     body: JSON.stringify({ clientCode: process.env.SABPAISA_MERCHANT_ID, merchantTxnId }),
   });
-  const enquiry = await response.json() as { status?: string; amountPaise?: number; amount?: number; paymentMode?: string; paymentId?: string; txnId?: string; bankRrn?: string };
+  const enquiry = await response.json() as { status?: string; amountPaise?: number; amount?: number; gatewayFeePaise?: number; netSettlementPaise?: number; paymentMode?: string; paymentId?: string; txnId?: string; bankRrn?: string };
   if (!response.ok) throw new Error('SabPaisa could not verify the transaction.');
   const status = String(enquiry.status ?? '').toUpperCase();
   if (status === 'SUCCESS') {
     const paid = Number(enquiry.amountPaise ?? enquiry.amount);
-    if (Number.isFinite(paid) && paid !== payment.paidAmountPaise) throw new Error('SabPaisa amount does not match the order.');
+    if (Number.isFinite(paid) && paid !== payment.paidAmountPaise) return { status: 'AMOUNT_MISMATCH', payment, observedAmountPaise: paid };
     await prisma.$transaction(async (tx) => {
       const changed = await tx.payment.updateMany({ where: { id: payment.id, status: { not: 'SUCCESS' } }, data: { status: 'SUCCESS', sabpaisaTxnId: enquiry.txnId ?? null, paymentMode: enquiry.paymentMode ?? null, receiptData: { clientTxnId: merchantTxnId, paymentId: enquiry.paymentId ?? payment.sabpaisaPaymentId, txnId: enquiry.txnId ?? null, paymentMode: enquiry.paymentMode ?? null, bankRrn: enquiry.bankRrn ?? null, amountPaise: payment.paidAmountPaise, paidAt: new Date().toISOString() } } });
       if (changed.count) {
+        const previousSuccess = await tx.payment.count({ where: { userId: payment.userId, status: 'SUCCESS', id: { not: payment.id } } });
+        await tx.userEvent.createMany({ data: [{ userId: payment.userId, kind: 'PAYMENT_COMPLETED', metadata: { clientTxnId: merchantTxnId } }, ...(previousSuccess > 0 ? [{ userId: payment.userId, kind: 'REPEAT_CUSTOMER', metadata: { clientTxnId: merchantTxnId } }] : [])] });
         await tx.user.update({ where: { id: payment.userId }, data: { scanCredits: { increment: 1 } } });
         if (payment.promoCodeId) await tx.promoCode.update({ where: { id: payment.promoCodeId }, data: { usedCount: { increment: 1 } } });
+        const settings = await tx.platformSettings.findUnique({ where: { id: 'default' } });
+        const referral = await tx.referralEvent.findUnique({ where: { refereeId: payment.userId } });
+        if (settings?.referralEnabled && settings.paidScanReward > 0 && referral && !referral.paidScanRewarded) {
+          const monthStart = new Date(); monthStart.setDate(1); monthStart.setHours(0, 0, 0, 0);
+          const rewardsThisMonth = await tx.referralEvent.count({ where: { referrerId: referral.referrerId, paidScanRewarded: true, paidRewardedAt: { gte: monthStart } } });
+          if (rewardsThisMonth < settings.monthlyRewardCap) {
+            const claimed = await tx.referralEvent.updateMany({ where: { id: referral.id, paidScanRewarded: false }, data: { paidScanRewarded: true, paidRewardedAt: new Date(), rewardCredits: { increment: settings.paidScanReward }, payoutStatus: 'PAID_SCAN_REWARDED' } });
+            if (claimed.count) await tx.user.update({ where: { id: referral.referrerId }, data: { scanCredits: { increment: settings.paidScanReward } } });
+          }
+        }
       }
     });
   } else if (['FAILED', 'ABORTED', 'CANCELLED', 'EXPIRED', 'TIMEOUT'].includes(status)) {
     await prisma.payment.updateMany({ where: { id: payment.id, status: { not: 'SUCCESS' } }, data: { status: 'FAILED' } });
   } else await prisma.payment.updateMany({ where: { id: payment.id, status: 'CREATED' }, data: { status: 'PENDING' } });
-  return { status, payment };
+  const gatewayFee = Number(enquiry.gatewayFeePaise);
+  const netSettlement = Number(enquiry.netSettlementPaise);
+  return { status, payment, gatewayFeePaise: Number.isFinite(gatewayFee) ? gatewayFee : null, netSettlementPaise: Number.isFinite(netSettlement) ? netSettlement : null };
 }
 
 paymentRouter.get('/callback', rateLimit({ namespace: 'payment-return-verify', windowMs: 60_000, max: 30 }), async (req, res, next) => {
@@ -165,9 +182,16 @@ paymentRouter.post('/webhook', async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+paymentRouter.get('/mine', requireSession, async (req, res, next) => {
+  try {
+    const payments = await prisma.payment.findMany({ where: { userId: (req as SessionRequest).sessionUser!.id }, orderBy: { createdAt: 'desc' }, take: 200, select: { clientTxnId: true, sabpaisaTxnId: true, baseAmountPaise: true, discountPaise: true, paidAmountPaise: true, paymentMode: true, status: true, description: true, createdAt: true, updatedAt: true } });
+    return res.json({ payments: payments.map((payment) => ({ ...payment, receiptUrl: payment.status === 'SUCCESS' ? `/api/payments/sabpaisa/${encodeURIComponent(payment.clientTxnId)}/receipt?format=pdf` : null })) });
+  } catch (error) { next(error); }
+});
+
 paymentRouter.get('/:clientTxnId/receipt', requireSession, async (req, res, next) => {
   try {
-    const payment = await prisma.payment.findFirst({ where: { clientTxnId: String(req.params.clientTxnId), userId: (req as SessionRequest).sessionUser!.id, status: 'SUCCESS' }, include: { user: { select: { fullName: true, email: true } } } });
+    const payment = await prisma.payment.findFirst({ where: { clientTxnId: String(req.params.clientTxnId), userId: (req as SessionRequest).sessionUser!.id, status: 'SUCCESS' }, include: { user: { select: { fullName: true, email: true, billingProfile: true } } } });
     if (!payment) return res.status(404).json({ error: 'Verified payment receipt not found.' });
     const receipt = { transactionId: payment.clientTxnId, gatewayTransactionId: payment.sabpaisaTxnId, customer: payment.user.fullName, email: payment.user.email, baseAmount: payment.baseAmountPaise / 100, discount: payment.discountPaise / 100, paid: payment.paidAmountPaise / 100, currency: payment.currency, paymentMode: payment.paymentMode, description: payment.description, paidAt: payment.updatedAt };
     if (req.query.format === 'pdf') {
@@ -179,7 +203,8 @@ paymentRouter.get('/:clientTxnId/receipt', requireSession, async (req, res, next
       pdf.fillColor('#151923').fontSize(24).text('MERIDIAN', { characterSpacing: 1 });
       pdf.moveDown(0.35).fillColor('#8b7041').fontSize(10).text('PAYMENT RECEIPT', { characterSpacing: 1.4 });
       pdf.moveDown(2).fillColor('#151923').fontSize(12).text(`Receipt date: ${payment.updatedAt.toLocaleString('en-IN')}`);
-      pdf.moveDown().fontSize(11).fillColor('#535a66').text(`Customer: ${receipt.customer}\nEmail: ${receipt.email}\nDescription: ${receipt.description}`);
+      const billing = payment.user.billingProfile;
+      pdf.moveDown().fontSize(11).fillColor('#535a66').text(`Customer: ${receipt.customer}\nEmail: ${receipt.email}${billing ? `\nBilling name: ${billing.billingName}\nBilling address: ${billing.billingAddress}${billing.gstin ? `\nGSTIN: ${billing.gstin}` : ''}` : ''}\nDescription: ${receipt.description}`);
       pdf.moveDown(1.5).fillColor('#151923').fontSize(11).text(`Client transaction ID: ${receipt.transactionId}\nSabPaisa transaction ID: ${receipt.gatewayTransactionId ?? 'Not provided'}\nPayment mode: ${receipt.paymentMode ?? 'Not provided'}\nStatus: SUCCESS`);
       pdf.moveDown(1.5).fontSize(11).text(`Base charge: INR ${receipt.baseAmount.toFixed(2)}\nPromo discount: INR ${receipt.discount.toFixed(2)}`);
       pdf.moveDown(0.5).fillColor('#8b7041').fontSize(18).text(`Paid: INR ${receipt.paid.toFixed(2)}`);

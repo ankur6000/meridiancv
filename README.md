@@ -82,6 +82,7 @@ With no `DATABASE_URL` in development, these credentials open a temporary local 
 - `POST /api/analyze`; `GET /api/analyze/history`, `/preview/:assetId`, `/original/:assetId`, `/export/:analysisId`; `POST /api/analyze/rewrite`, `/draft`, `/cover-letter`, `/mock-interview`.
 - `POST /api/payments/sabpaisa/promo/validate`, `/initiate`; payment return verification at `GET /api/payments/sabpaisa/callback`; signed webhook at `POST /api/payments/sabpaisa/webhook`; verified receipt at `GET /api/payments/sabpaisa/:clientTxnId/receipt` (add `?format=pdf` to download it).
 - `/api/admin/*` requires an active administrator session.
+- `/api/phase2/*` contains the application tracker, JD comparison/import, profile and outreach tools, skill plan, share links, referrals, support, billing profile, and privacy/export controls. `/api/admin/phase2/*` contains Phase 2 operations and Super Admin tools.
 
 ## SabPaisa integration
 
@@ -98,6 +99,12 @@ SabPaisa PG 3.0 does not use the legacy `authKey`/`authIV` AES form protocol. AE
 5. Restart the dev server. Atlas clusters run as replica sets, which Prisma needs for multi-document transactions.
 
 MongoDB uses `prisma db push`; Prisma Migrate is not supported for MongoDB. This workspace had no `.env` or configured PostgreSQL database when the provider was switched, so there was no existing local database to copy. If you have a separate PostgreSQL database with records, export/import those records with an explicit ID conversion before pointing users to Atlas.
+
+### Apply the Phase 2 schema
+
+Phase 2 adds MongoDB collections and indexes for applications, share links, support tickets, referrals, prompt versions, CMS content, audit logs, privacy preferences, billing profiles, and reconciliation records. After deploying the code, set the production `DATABASE_URL` in Render and run `npm run db:push` once against that Atlas database (or run it locally with the same production URI in a protected shell). Then restart the service. Do not use Prisma Migrate for this MongoDB project. Existing account, resume, analysis, and payment records are not intentionally renamed or removed.
+
+The released Phase 2 tools include application tracking, career utilities, sharing, support, privacy controls, payment recovery, analytics, staff scopes, prompt calibration, and segmented in-app notification campaigns. Read-only impersonation remains disabled because its dashboard data isolation and audit surface are not implemented yet; its admin feature flag cannot be enabled.
 
 ## Data, exports, and release notes
 

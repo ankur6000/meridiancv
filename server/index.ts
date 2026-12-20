@@ -10,8 +10,11 @@ import { publicRouter } from './routes/public.js';
 import { analysisRouter } from './routes/analysis.js';
 import { paymentRouter } from './routes/payments.js';
 import { adminRouter } from './routes/admin.js';
+import { phase2Router } from './routes/phase2.js';
+import { phase2AdminRouter } from './routes/phase2Admin.js';
 import { isLocalDemoEnabled } from './services/localDemo.js';
 import { hasMongoDatabaseUrl } from './services/databaseConfig.js';
+import { runAutoPurge } from './services/retention.js';
 
 export const prisma = new PrismaClient();
 const app = express();
@@ -33,6 +36,8 @@ app.use('/api/public', publicRouter);
 app.use('/api/analyze', analysisRouter);
 app.use('/api/payments/sabpaisa', paymentRouter);
 app.use('/api/admin', adminRouter);
+app.use('/api/phase2', phase2Router);
+app.use('/api/admin/phase2', phase2AdminRouter);
 
 if (process.env.NODE_ENV === 'production') {
   const clientBuild = path.resolve(process.cwd(), 'dist');
@@ -57,3 +62,9 @@ app.use((error: unknown, _req: express.Request, res: express.Response, _next: ex
 
 const port = Number(process.env.PORT ?? 4000);
 app.listen(port, () => console.log(`Meridian API listening on :${port}`));
+if (hasMongoDatabaseUrl() && !isLocalDemoEnabled()) {
+  const runPurge = () => { void runAutoPurge(prisma).catch((error) => console.error('[retention] CV purge failed:', error instanceof Error ? error.message : error)); };
+  runPurge();
+  const purgeTimer = setInterval(runPurge, 6 * 60 * 60 * 1000);
+  purgeTimer.unref();
+}

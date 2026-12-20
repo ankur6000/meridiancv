@@ -36,6 +36,39 @@ enum DiscountType {
   FLAT
 }
 
+enum JobStage {
+  SAVED
+  APPLIED
+  ASSESSMENT
+  INTERVIEW
+  OFFER
+  REJECTED
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+}
+
+enum TicketPriority {
+  LOW
+  NORMAL
+  HIGH
+}
+
+enum StaffRoleType {
+  SUPER_ADMIN
+  SUPPORT_AGENT
+  FINANCE_ANALYST
+}
+
+enum BlocklistType {
+  IP
+  EMAIL_DOMAIN
+  REFERRAL_CODE
+}
+
 model User {
   id              String        @id @default(auto()) @map("_id") @db.ObjectId
   fullName        String
@@ -54,6 +87,7 @@ model User {
   targetIndustry  String?
   experienceYears Float?
   loginType       String        @default("EMAIL")
+  referralCode    String?       @unique
   scanCredits     Int           @default(3)
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
@@ -61,6 +95,18 @@ model User {
   assets          ResumeAsset[]
   payments        Payment[]
   googleIdentity  GoogleIdentity?
+  applications    JobApplication[]
+  sharedResumeLinks SharedResumeLink[]
+  supportTickets  SupportTicket[]
+  sentTicketMessages TicketMessage[]
+  referralsMade   ReferralEvent[] @relation("ReferralReferrer")
+  referralsReceived ReferralEvent? @relation("ReferralReferee")
+  staffRole       AdminStaffRole?
+  roadmapProgress RoadmapProgress?
+  privacySettings UserPrivacySettings?
+  events          UserEvent[]
+  billingProfile  BillingProfile?
+  notifications   Notification[]
 }
 
 model GoogleIdentity {
@@ -86,6 +132,8 @@ model Analysis {
   createdAt     DateTime @default(now())
   user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   asset         ResumeAsset? @relation(fields: [assetId], references: [id], onDelete: SetNull)
+  applications  JobApplication[]
+  sharedLinks   SharedResumeLink[]
   @@index([userId, createdAt])
   @@index([cacheKey])
 }
@@ -146,8 +194,23 @@ model Payment {
   updatedAt         DateTime      @updatedAt
   user              User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   promoCode         PromoCode?    @relation(fields: [promoCodeId], references: [id], onDelete: SetNull)
+  reconciliation    PaymentReconciliation?
   @@index([userId, createdAt])
   @@index([status, createdAt])
+}
+
+model PaymentReconciliation {
+  id                String   @id @default(auto()) @map("_id") @db.ObjectId
+  paymentId         String   @unique @db.ObjectId
+  gatewayStatus     String
+  amountMismatch    Boolean  @default(false)
+  gatewayFeePaise   Int?
+  netSettlementPaise Int?
+  note              String?
+  checkedBy         String   @db.ObjectId
+  checkedAt         DateTime @default(now())
+  payment           Payment  @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  @@index([gatewayStatus, checkedAt])
 }
 
 model VerificationCode {
@@ -159,4 +222,230 @@ model VerificationCode {
   usedAt    DateTime?
   createdAt DateTime @default(now())
   @@index([email, purpose, createdAt])
+}
+
+model JobApplication {
+  id             String    @id @default(auto()) @map("_id") @db.ObjectId
+  userId         String    @db.ObjectId
+  analysisId     String?   @db.ObjectId
+  company        String
+  roleTitle      String
+  stage          JobStage  @default(SAVED)
+  applicationUrl String?
+  appliedAt      DateTime?
+  followUpAt     DateTime?
+  recruiterNote  String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  analysis       Analysis? @relation(fields: [analysisId], references: [id], onDelete: SetNull)
+  @@index([userId, stage, updatedAt])
+  @@index([followUpAt])
+}
+
+model SharedResumeLink {
+  id             String   @id @default(auto()) @map("_id") @db.ObjectId
+  token          String   @unique
+  userId         String   @db.ObjectId
+  analysisId     String   @db.ObjectId
+  expiresAt      DateTime?
+  isActive       Boolean  @default(true)
+  viewCount      Int      @default(0)
+  downloadCount  Int      @default(0)
+  lastViewedAt   DateTime?
+  createdAt      DateTime @default(now())
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  analysis       Analysis @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+  @@index([userId, createdAt])
+  @@index([expiresAt, isActive])
+}
+
+model SupportTicket {
+  id          String          @id @default(auto()) @map("_id") @db.ObjectId
+  userId      String          @db.ObjectId
+  title       String
+  category    String
+  status      TicketStatus    @default(OPEN)
+  priority    TicketPriority  @default(NORMAL)
+  scanId      String?
+  txnId       String?
+  staffNotes  String?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  user        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages    TicketMessage[]
+  @@index([userId, updatedAt])
+  @@index([status, priority, updatedAt])
+}
+
+model TicketMessage {
+  id        String        @id @default(auto()) @map("_id") @db.ObjectId
+  ticketId  String        @db.ObjectId
+  authorId  String        @db.ObjectId
+  body      String
+  isStaff   Boolean       @default(false)
+  createdAt DateTime      @default(now())
+  ticket    SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  author    User          @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  @@index([ticketId, createdAt])
+}
+
+model ReferralEvent {
+  id             String   @id @default(auto()) @map("_id") @db.ObjectId
+  code           String
+  referrerId     String   @db.ObjectId
+  refereeId      String?  @unique @db.ObjectId
+  rewardCredits  Int      @default(0)
+  signupRewarded Boolean  @default(false)
+  paidScanRewarded Boolean @default(false)
+  paidRewardedAt DateTime?
+  fraudFlag      Boolean  @default(false)
+  payoutStatus   String   @default("PENDING")
+  createdAt      DateTime @default(now())
+  referrer       User     @relation("ReferralReferrer", fields: [referrerId], references: [id], onDelete: Cascade)
+  referee        User?    @relation("ReferralReferee", fields: [refereeId], references: [id], onDelete: SetNull)
+  @@index([referrerId, createdAt])
+  @@index([code])
+}
+
+model PromptVersion {
+  id            String   @id @default(auto()) @map("_id") @db.ObjectId
+  version       Int
+  provider      String
+  rubricWeights Json
+  strictness    String   @default("BALANCED")
+  promptText    String
+  isActive      Boolean  @default(false)
+  authorId      String   @db.ObjectId
+  createdAt     DateTime @default(now())
+  @@unique([version])
+  @@index([isActive, createdAt])
+}
+
+model CmsContent {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  key         String   @unique
+  body        String
+  version     Int      @default(1)
+  effectiveAt DateTime @default(now())
+  authorId    String   @db.ObjectId
+  updatedAt   DateTime @updatedAt
+}
+
+model AnnouncementBanner {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  message     String
+  audience    String   @default("ALL_VISITORS")
+  startsAt    DateTime?
+  endsAt      DateTime?
+  active      Boolean  @default(false)
+  dismissible Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  @@index([active, startsAt, endsAt])
+}
+
+model AdminStaffRole {
+  id        String        @id @default(auto()) @map("_id") @db.ObjectId
+  userId    String        @unique @db.ObjectId
+  role      StaffRoleType
+  scopes    Json
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model AuditLog {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  actorId     String   @db.ObjectId
+  action      String
+  targetType  String
+  targetId    String?
+  detail      Json?
+  ipAddress   String?
+  createdAt   DateTime @default(now())
+  @@index([actorId, createdAt])
+  @@index([targetType, targetId, createdAt])
+}
+
+model BlocklistRule {
+  id        String        @id @default(auto()) @map("_id") @db.ObjectId
+  type      BlocklistType
+  value     String
+  reason    String
+  active    Boolean       @default(true)
+  createdAt DateTime      @default(now())
+  @@unique([type, value])
+  @@index([active, type])
+}
+
+model PlatformSettings {
+  id              String   @id @default("default") @map("_id")
+  featureFlags    Json
+  maintenanceMode Boolean  @default(false)
+  referralEnabled Boolean  @default(true)
+  signupReward    Int      @default(1)
+  paidScanReward  Int      @default(2)
+  monthlyRewardCap Int     @default(10)
+  aiDailyCap      Int      @default(12)
+  updatedAt       DateTime @updatedAt
+}
+
+model RoadmapProgress {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId    String   @unique @db.ObjectId
+  tasks     Json
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model UserPrivacySettings {
+  id            String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId        String   @unique @db.ObjectId
+  retentionDays Int?
+  updatedAt     DateTime @updatedAt
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model SystemJobLog {
+  id            String   @id @default(auto()) @map("_id") @db.ObjectId
+  job           String
+  status        String
+  itemsAffected Int      @default(0)
+  detail        Json?
+  createdAt     DateTime @default(now())
+  @@index([job, createdAt])
+}
+
+model UserEvent {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId    String   @db.ObjectId
+  kind      String
+  metadata  Json?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([kind, createdAt])
+  @@index([userId, createdAt])
+}
+
+model BillingProfile {
+  id             String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId         String   @unique @db.ObjectId
+  billingName    String
+  billingAddress String
+  gstin          String?
+  updatedAt      DateTime @updatedAt
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Notification {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId    String   @db.ObjectId
+  title     String
+  body      String
+  readAt    DateTime?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId, createdAt])
+  @@index([userId, readAt])
 }

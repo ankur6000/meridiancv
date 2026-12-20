@@ -14,6 +14,9 @@ import { analyzeResume, generateCareerText, rewriteResume } from '../services/ai
 import { sha256 } from '../services/crypto.js';
 import { hasMongoDatabaseUrl, mongoSetupMessage } from '../services/databaseConfig.js';
 import { isLocalDemoEnabled } from '../services/localDemo.js';
+import { runtimeTelemetry } from '../services/telemetry.js';
+import { blocklistReason } from '../services/blocklist.js';
+import { canUseDailyAiTool, recordAiToolUsage } from '../services/aiUsageLimit.js';
 
 export const analysisRouter = Router();
 analysisRouter.use(async (req, res, next) => {
@@ -29,17 +32,21 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 
 } });
 
 async function extractText(buffer: Buffer, mimeType: string) {
-  if (mimeType === 'application/pdf') {
-    const result = await pdfParse(buffer);
-    return result.text;
-  }
-  const result = await mammoth.extractRawText({ buffer });
-  return result.value;
+  runtimeTelemetry.parserAttempts++;
+  try {
+    if (mimeType === 'application/pdf') {
+      const result = await pdfParse(buffer);
+      return result.text;
+    }
+    const result = await mammoth.extractRawText({ buffer });
+    return result.value;
+  } catch (error) { runtimeTelemetry.parserFailures++; throw error; }
 }
 
 analysisRouter.post('/', rateLimit({ namespace: 'resume-analysis', windowMs: 5 * 60 * 1000, max: 12 }), requireSession, upload.single('resume'), async (req, res, next) => {
   try {
     const userId = (req as SessionRequest).sessionUser!.id;
+    if (await blocklistReason({ ip: req.ip })) return res.status(403).json({ error: 'Resume analysis is unavailable for this network. Contact support if you need help.' });
     const file = req.file;
     if (!file) return res.status(400).json({ error: 'Choose a PDF or DOCX resume to continue.' });
     const user = await prisma.user.findUnique({ where: { id: userId }, select: { scanCredits: true } });
@@ -58,7 +65,10 @@ analysisRouter.post('/', rateLimit({ namespace: 'resume-analysis', windowMs: 5 *
     const jobDescription = String(req.body.jobDescription ?? '').slice(0, 18_000);
     const company = String(req.body.company ?? '').slice(0, 120);
     const jobTitle = String(req.body.jobTitle ?? '').slice(0, 120);
-    const ai = await analyzeResume({ resumeText, jobDescription, company, jobTitle });
+    const activePrompt = await prisma.promptVersion.findFirst({ where: { isActive: true }, orderBy: { version: 'desc' } });
+    const ai = await analyzeResume({ resumeText, jobDescription, company, jobTitle,
+      ...(activePrompt ? { evaluationPrompt: activePrompt.promptText, strictness: activePrompt.strictness, rubricWeights: activePrompt.rubricWeights as Record<string, number> } : {}),
+    });
     const report = await prisma.$transaction(async (tx) => {
       const debit = await tx.user.updateMany({ where: { id: userId, scanCredits: { gt: 0 } }, data: { scanCredits: { decrement: 1 } } });
       if (!debit.count) return null;
@@ -69,7 +79,8 @@ analysisRouter.post('/', rateLimit({ namespace: 'resume-analysis', windowMs: 5 *
       } });
     });
     if (!report) return res.status(402).json({ error: 'Your analysis credits are used. Add an analysis credit to continue.' });
-    return res.status(201).json({ id: report.id, assetId: asset.id, resumeName: asset.originalName, ...ai.result, aiComparison: ai.comparison, cacheHit: ai.cacheHit, provider: ai.provider, model: ai.model, createdAt: report.createdAt });
+    void prisma.userEvent.create({ data: { userId, kind: 'CV_UPLOADED', metadata: { analysisId: report.id } } }).catch(() => undefined);
+    return res.status(201).json({ id: report.id, assetId: asset.id, resumeName: asset.originalName, plainText: resumeText.slice(0, 40_000), ...ai.result, aiComparison: ai.comparison, cacheHit: ai.cacheHit, provider: ai.provider, model: ai.model, createdAt: report.createdAt });
   } catch (error) { next(error); }
 });
 
@@ -79,6 +90,32 @@ analysisRouter.get('/history', requireSession, async (req, res, next) => {
     const userId = (req as SessionRequest).sessionUser!.id;
     const items = await prisma.analysis.findMany({ where: { userId }, include: { asset: { select: { originalName: true } } }, orderBy: { createdAt: 'desc' }, take: 100 });
     return res.json({ items: items.map((item) => ({ id: item.id, assetId: item.assetId ?? '', resume: item.asset?.originalName ?? 'Resume', company: item.company, jobTitle: item.jobTitle, overallScore: item.overallScore, matchScore: item.matchScore, createdAt: item.createdAt, result: item.result })) });
+  } catch (error) { next(error); }
+});
+
+analysisRouter.get('/plain-text/:analysisId', requireSession, async (req, res, next) => {
+  try {
+    const flags = (await prisma.platformSettings.findUnique({ where: { id: 'default' }, select: { featureFlags: true } }))?.featureFlags as Record<string, boolean> | undefined;
+    if (flags?.plainTextXray === false) return res.status(404).json({ error: 'The ATS text X-ray is temporarily unavailable.' });
+    const userId = (req as SessionRequest).sessionUser!.id;
+    const analysis = await prisma.analysis.findFirst({ where: { id: String(req.params.analysisId), userId }, include: { asset: true } });
+    if (!analysis?.asset) return res.status(404).json({ error: 'Resume text is unavailable for this analysis.' });
+    const root = path.resolve(process.env.UPLOAD_DIR ?? './storage/uploads');
+    const key = analysis.asset.correctedKey ?? analysis.asset.storageKey;
+    const filePath = path.resolve(root, key);
+    if (!filePath.startsWith(root + path.sep)) return res.status(400).json({ error: 'Invalid resume path.' });
+    const plainText = analysis.asset.correctedKey ? await readFile(filePath, 'utf8') : await extractText(await readFile(filePath), analysis.asset.mimeType);
+    return res.json({ plainText: plainText.slice(0, 40_000) });
+  } catch (error) { next(error); }
+});
+
+analysisRouter.post('/:analysisId/viewed', requireSession, async (req, res, next) => {
+  try {
+    const userId = (req as SessionRequest).sessionUser!.id;
+    const report = await prisma.analysis.findFirst({ where: { id: String(req.params.analysisId), userId }, select: { id: true } });
+    if (!report) return res.status(404).json({ error: 'Saved analysis not found.' });
+    await prisma.userEvent.create({ data: { userId, kind: 'SCORE_VIEWED', metadata: { analysisId: report.id } } });
+    return res.json({ ok: true });
   } catch (error) { next(error); }
 });
 
@@ -100,6 +137,22 @@ analysisRouter.post('/rewrite', requireSession, async (req, res, next) => {
     await writeFile(correctedPath, correctedText, { flag: 'wx', mode: 0o600 });
     await prisma.resumeAsset.update({ where: { id: analysis.asset.id }, data: { correctedKey } });
     return res.json({ correctedText, analysisId, correctedKey, message: 'Review this draft carefully before using it.' });
+  } catch (error) { next(error); }
+});
+
+analysisRouter.post('/bullet-coach', requireSession, rateLimit({ namespace: 'truth-first-bullet-coach', windowMs: 60_000, max: 8 }), async (req, res, next) => {
+  try {
+    const flags = (await prisma.platformSettings.findUnique({ where: { id: 'default' }, select: { featureFlags: true } }))?.featureFlags as Record<string, boolean> | undefined;
+    if (flags?.bulletCoach === false) return res.status(404).json({ error: 'The bullet coach is temporarily unavailable.' });
+    const userId = (req as SessionRequest).sessionUser!.id;
+    const input = z.object({ analysisId: z.string().min(1), bullet: z.string().trim().min(8).max(1200), userFact: z.string().trim().min(3).max(500) }).safeParse(req.body);
+    if (!input.success) return res.status(400).json({ error: 'Add one real detail you can verify before rewriting this bullet.' });
+    const analysis = await prisma.analysis.findFirst({ where: { id: input.data.analysisId, userId }, select: { jobTitle: true, jobDescription: true } });
+    if (!analysis) return res.status(404).json({ error: 'Saved analysis not found.' });
+    const quota = await canUseDailyAiTool(userId); if (!quota.allowed) return res.status(429).json({ error: `Your daily AI career-tool limit (${quota.limit}) has been reached. Try again tomorrow.` });
+    const suggestion = await generateCareerText(`Rewrite this single resume bullet to be clearer and relevant to ${analysis.jobTitle ?? 'the target role'}. Use the candidate's supplied detail exactly and do not infer any other metric, action, skill, or result. Keep it one bullet. If the detail does not support a metric, do not add a metric.\nORIGINAL BULLET: ${input.data.bullet}\nCANDIDATE-VERIFIED DETAIL: ${input.data.userFact}\nJOB REQUIREMENTS: ${(analysis.jobDescription ?? '').slice(0, 2500)}\nReturn only the rewritten bullet.`);
+    await recordAiToolUsage(userId, 'BULLET_COACH');
+    return res.json({ suggestion: suggestion.trim().replace(/^[-•*]\s*/, '') });
   } catch (error) { next(error); }
 });
 
