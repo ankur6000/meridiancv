@@ -1,0 +1,154 @@
+@media (max-width: 900px) {
+  .public-hero {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .hero-art,
+  .scan-card,
+  .scan-card-body,
+  .scan-document,
+  .scan-insights {
+    min-width: 0;
+  }
+
+  .scan-card {
+    width: min(365px, 100%);
+    transform: none;
+  }
+
+  .scan-card-body {
+    grid-template-columns: minmax(0, .9fr) minmax(0, 1fr);
+    gap: 9px;
+  }
+}
+
+@media (max-width: 660px) {
+  body {
+    min-width: 320px;
+  }
+
+  .public-hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .main-area,
+  .content-wrap,
+  .page-heading,
+  .page-heading > div,
+  .panel,
+  .admin-overview-grid > *,
+  .report-grid > *,
+  .analysis-layout > *,
+  .public-nav,
+  .public-hero,
+  .public-section,
+  .info-page,
+  .contact-page > * {
+    min-width: 0;
+  }
+
+  .page-heading {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .page-heading h1,
+  .admin-page-heading h1,
+  .public-section h2,
+  .info-page h1 {
+    overflow-wrap: anywhere;
+  }
+
+  .hero-art {
+    min-height: 0;
+    overflow: hidden;
+    padding: 16px 0 8px;
+  }
+
+  .scan-card {
+    width: min(365px, 100%);
+    max-width: 100%;
+    margin-inline: auto;
+  }
+
+  .scan-card-body {
+    grid-template-columns: minmax(0, .9fr) minmax(0, 1fr);
+    gap: 8px;
+    padding-inline: 0;
+  }
+
+  .how-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .how-grid .how-arrow {
+    display: none;
+  }
+
+  .how-card {
+    min-height: 0;
+  }
+
+  .value-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .value-card-large {
+    grid-column: auto;
+  }
+
+  .public-template-card,
+  .public-template-card > div {
+    min-width: 0;
+  }
+
+  .public-template-card > div > span {
+    overflow-wrap: anywhere;
+    line-height: 1.35;
+  }
+
+  .field-grid {
+    grid-template-columns: minmax(0, 1fr);
+    padding-left: 0;
+  }
+
+  .admin-config-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .admin-page-heading {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+}
+
+@media (max-width: 390px) {
+  .public-template-grid,
+  .template-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .auth-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .auth-three {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .public-nav-actions .public-cta {
+    gap: 4px;
+    padding-inline: 6px;
+    font-size: 7px;
+  }
+
+  .hero-copy h1 {
+    font-size: 40px;
+  }
+
+  .contact-form {
+    min-width: 0;
+    padding: 13px;
+  }
+}

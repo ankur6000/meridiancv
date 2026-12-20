@@ -7,6 +7,7 @@ import './auth.css';
 import './public.css';
 import './overrides.css';
 import './typography.css';
+import './mobile.css';
 
 const app = <React.StrictMode><App /></React.StrictMode>;
 const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
