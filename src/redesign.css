@@ -115,7 +115,7 @@ body { background: #050811; }
 .public-light .public-section, .public-light .trust-strip, .public-light .footer-main, .public-light .footer-legal { border-color: rgba(11, 31, 58, .10); }
 .public-light .value-card, .public-light .public-template-card, .public-light .how-card, .public-light .contact-form, .public-light .policy-blocks section { border-color: rgba(11, 31, 58, .11); background-color: rgba(255, 255, 255, .88); color: #0b1f3a; box-shadow: 0 10px 34px rgba(11, 31, 58, .05); }
 .public-light .value-card p, .public-light .how-card p, .public-light .public-template-card span { color: #61718a; }
-.public-light .public-price-card { background: linear-gradient(145deg, #fff, #f8faff) padding-box, conic-gradient(from var(--glow-angle), #f59e0b, #f97316, #3b82f6, #8b5cf6, #10b981, #f59e0b) border-box; }
+.public-light .public-price-card { border: 1px solid rgba(11, 31, 58, .13); background: #fff; box-shadow: 0 18px 42px rgba(11, 31, 58, .10), 0 2px 8px rgba(11, 31, 58, .04); animation: none; }
 .public-light .price-band h2, .public-light .public-final h2, .public-light .price-band p { color: #0b1f3a; }
 .public-light .public-menu { border-color: rgba(11, 31, 58, .12); background: #fff; color: #0b1f3a; }
 .public-light .public-hero::before { background: radial-gradient(ellipse at 82% 38%, rgba(59, 130, 246, .08), transparent 34%), radial-gradient(ellipse at 22% 12%, rgba(245, 158, 11, .07), transparent 31%); }
@@ -137,6 +137,12 @@ body { background: #050811; }
 .public-light .price-band { border-color: rgba(11, 31, 58, .10); background: radial-gradient(ellipse at 75% 40%, rgba(245, 158, 11, .07), transparent 42%), #f4f6fa; }
 .public-light .public-price-card>p { color: #52627a; }
 .public-light .public-price-card>small { color: #64748b; }
+.public-light .price-card-head { color: #806321; }
+.public-light .price-card-head svg { color: #64748b; }
+.public-light .public-price { color: #a34a05; }
+.public-light .public-price>small { color: #64748b; }
+.public-light .public-price-card>small svg { color: #047857; }
+.public-light .price-band h2 em { background-image: linear-gradient(100deg, #a34a05, #c2410c); }
 .public-light .faq-item { border-color: rgba(11, 31, 58, .12); }
 .public-light .faq-item>button { color: #0b1f3a; }
 .public-light .faq-item>button svg { color: #52627a; }
