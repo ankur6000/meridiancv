@@ -64,12 +64,12 @@ analysisRouter.post('/', rateLimit({ namespace: 'resume-analysis', windowMs: 5 *
       if (!debit.count) return null;
       return tx.analysis.create({ data: {
         userId, assetId: asset.id, company: company || null, jobTitle: jobTitle || null, jobDescription: jobDescription || null,
-        overallScore: ai.result.overallScore, matchScore: ai.result.matchScore, result: ai.result as object,
+        overallScore: ai.result.overallScore, matchScore: ai.result.matchScore, result: { ...ai.result, aiComparison: ai.comparison },
         cacheKey: ai.cacheKey, provider: ai.provider === 'GROK' ? 'GROK' : 'GEMINI', model: ai.model,
       } });
     });
     if (!report) return res.status(402).json({ error: 'Your analysis credits are used. Add an analysis credit to continue.' });
-    return res.status(201).json({ id: report.id, assetId: asset.id, resumeName: asset.originalName, ...ai.result, cacheHit: ai.cacheHit, provider: ai.provider, model: ai.model, createdAt: report.createdAt });
+    return res.status(201).json({ id: report.id, assetId: asset.id, resumeName: asset.originalName, ...ai.result, aiComparison: ai.comparison, cacheHit: ai.cacheHit, provider: ai.provider, model: ai.model, createdAt: report.createdAt });
   } catch (error) { next(error); }
 });
 

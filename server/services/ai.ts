@@ -26,16 +26,22 @@ const outputSpec = `Return only a valid JSON object with this exact shape: {
 class RequestQueue {
   private pending: Array<() => void> = [];
   private active = 0;
-  private lastStarted = 0;
+  private nextStartAt = 0;
   private get concurrency() { return Math.max(1, Number(process.env.AI_CONCURRENCY ?? 2)); }
-  private get intervalMs() { return Math.ceil(60_000 / Math.max(1, Number(process.env.AI_REQUESTS_PER_MINUTE ?? 10))); }
+  constructor(private readonly rateLimitVariable: string) {}
+  private get intervalMs() {
+    const limit = process.env[this.rateLimitVariable] ?? process.env.AI_REQUESTS_PER_MINUTE ?? '10';
+    return Math.ceil(60_000 / Math.max(1, Number(limit)));
+  }
   async run<T>(task: () => Promise<T>): Promise<T> {
     if (this.active >= this.concurrency) await new Promise<void>((resolve) => this.pending.push(resolve));
     this.active++;
     try {
-      const wait = Math.max(0, this.lastStarted + this.intervalMs - Date.now());
+      const now = Date.now();
+      const startAt = Math.max(now, this.nextStartAt);
+      this.nextStartAt = startAt + this.intervalMs;
+      const wait = Math.max(0, startAt - now);
       if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
-      this.lastStarted = Date.now();
       return await task();
     } finally {
       this.active--;
@@ -44,9 +50,41 @@ class RequestQueue {
   }
 }
 
-const queue = new RequestQueue();
-const memoryCache = new Map<string, ResumeAudit>();
+const providerQueues = { GEMINI: new RequestQueue('GEMINI_REQUESTS_PER_MINUTE'), GROK: new RequestQueue('GROK_REQUESTS_PER_MINUTE') };
+type AIProvider = 'GEMINI' | 'GROK';
+type ComparedModel = { provider: AIProvider; model: string; qualityScore: number };
+type AIComparison = { mode: 'dual' | 'single' | 'fallback'; selectedProvider: AIProvider; selectedModel: string; candidates: ComparedModel[] };
+type CachedAudit = { result: ResumeAudit; provider: AIProvider; model: string; comparison: AIComparison };
+const memoryCache = new Map<string, CachedAudit>();
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function configuredProviders(): AIProvider[] {
+  const providers: AIProvider[] = [];
+  if (process.env.GEMINI_API_KEY?.trim()) providers.push('GEMINI');
+  if (process.env.GROK_API_KEY?.trim()) providers.push('GROK');
+  return providers;
+}
+
+function preferredProvider(): AIProvider {
+  return (process.env.AI_PROVIDER ?? 'gemini').toUpperCase() === 'GROK' ? 'GROK' : 'GEMINI';
+}
+
+function modelsFor(provider: AIProvider): string[] {
+  const models = provider === 'GROK'
+    ? [process.env.GROK_MODEL ?? 'grok-4.7', process.env.GROK_FALLBACK_MODEL ?? 'grok-4.7']
+    : [process.env.GEMINI_MODEL ?? 'gemini-3.8-flash', process.env.GEMINI_FALLBACK_MODEL ?? 'gemini-3.5-flash-lite'];
+  return [...new Set(models)];
+}
+
+function shouldRetry(error: unknown): boolean {
+  const status = (error as Error & { status?: number })?.status;
+  return status === undefined || status === 408 || status === 429 || status >= 500;
+}
+
+function providerSignal(): AbortSignal {
+  const timeout = Math.max(5_000, Number(process.env.AI_PROVIDER_TIMEOUT_MS ?? 40_000));
+  return AbortSignal.timeout(timeout);
+}
 
 async function requestGemini(prompt: string, model: string): Promise<string> {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -54,6 +92,7 @@ async function requestGemini(prompt: string, model: string): Promise<string> {
   const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json', temperature: 0.15 } }),
+    signal: providerSignal(),
   });
   if (!response.ok) {
     const detail = await response.text();
@@ -67,13 +106,18 @@ async function requestGemini(prompt: string, model: string): Promise<string> {
   return output;
 }
 
-async function requestGrok(prompt: string): Promise<string> {
+async function requestGrok(prompt: string, model: string): Promise<string> {
   if (!process.env.GROK_API_KEY) throw new Error('Grok is selected but GROK_API_KEY is not configured.');
   const response = await fetch('https://api.x.ai/v1/chat/completions', {
     method: 'POST', headers: { Authorization: `Bearer ${process.env.GROK_API_KEY}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: process.env.GROK_MODEL ?? 'grok-3-mini', messages: [{ role: 'system', content: 'Return valid JSON only.' }, { role: 'user', content: prompt }], temperature: 0.15, response_format: { type: 'json_object' } }),
+    body: JSON.stringify({ model, messages: [{ role: 'system', content: 'Return valid JSON only.' }, { role: 'user', content: prompt }], temperature: 0.15, response_format: { type: 'json_object' } }),
+    signal: providerSignal(),
   });
-  if (!response.ok) throw new Error(`Grok request failed (${response.status}).`);
+  if (!response.ok) {
+    const error = new Error(`Grok ${response.status}: ${(await response.text()).slice(0, 300)}`) as Error & { status?: number };
+    error.status = response.status;
+    throw error;
+  }
   const data = await response.json() as { choices?: { message?: { content?: string } }[] };
   const output = data.choices?.[0]?.message?.content;
   if (!output) throw new Error('Grok returned an empty response.');
@@ -83,32 +127,33 @@ async function requestGrok(prompt: string): Promise<string> {
 async function requestPlainText(prompt: string, provider: string, model: string): Promise<string> {
   if (provider === 'grok') {
     if (!process.env.GROK_API_KEY) throw new Error('Grok is selected but GROK_API_KEY is not configured.');
-    const response = await fetch('https://api.x.ai/v1/chat/completions', { method: 'POST', headers: { Authorization: `Bearer ${process.env.GROK_API_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ model, messages: [{ role: 'system', content: 'Follow the user’s requested format. Do not invent resume facts.' }, { role: 'user', content: prompt }], temperature: 0.25 }) });
-    if (!response.ok) throw new Error(`Grok request failed (${response.status}).`);
+    const response = await fetch('https://api.x.ai/v1/chat/completions', { method: 'POST', headers: { Authorization: `Bearer ${process.env.GROK_API_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ model, messages: [{ role: 'system', content: 'Follow the user’s requested format. Do not invent resume facts.' }, { role: 'user', content: prompt }], temperature: 0.25 }), signal: providerSignal() });
+    if (!response.ok) { const error = new Error(`Grok ${response.status}: ${(await response.text()).slice(0, 300)}`) as Error & { status?: number }; error.status = response.status; throw error; }
     const data = await response.json() as { choices?: { message?: { content?: string } }[] };
     const text = data.choices?.[0]?.message?.content?.trim(); if (!text) throw new Error('Grok returned an empty response.'); return text;
   }
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw new Error('Gemini API is not configured. Add GEMINI_API_KEY to the server environment.');
-  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: 0.25 } }) });
-  if (!response.ok) throw new Error(`Gemini request failed (${response.status}).`);
+  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: 0.25 } }), signal: providerSignal() });
+  if (!response.ok) { const error = new Error(`Gemini ${response.status}: ${(await response.text()).slice(0, 300)}`) as Error & { status?: number }; error.status = response.status; throw error; }
   const data = await response.json() as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
   const text = data.candidates?.[0]?.content?.parts?.map((part) => part.text ?? '').join('').trim(); if (!text) throw new Error('Gemini returned an empty response.'); return text;
 }
 
 export async function generateCareerText(prompt: string) {
-  const provider = (process.env.AI_PROVIDER ?? 'gemini').toLowerCase();
-  return queue.run(async () => {
-    if (provider === 'grok') return requestPlainText(prompt, 'grok', process.env.GROK_MODEL ?? 'grok-3-mini');
-    const primary = process.env.GEMINI_MODEL ?? 'gemini-3.8-flash';
-    const fallback = process.env.GEMINI_FALLBACK_MODEL ?? 'gemini-3.5-flash-lite';
-    let last: unknown;
-    for (const model of [primary, fallback]) for (let attempt = 0; attempt < 3; attempt++) {
-      try { return await requestPlainText(prompt, 'gemini', model); }
-      catch (error) { last = error; if (attempt < 2) await sleep(Math.min(8_000, 500 * 2 ** attempt + Math.random() * 250)); }
+  const configured = configuredProviders();
+  if (!configured.length) throw new Error('AI is not configured. Add GEMINI_API_KEY or GROK_API_KEY to the server environment.');
+  const preference = preferredProvider();
+  const order = [preference, ...configured.filter((provider) => provider !== preference)].filter((provider) => configured.includes(provider));
+  const models = order.flatMap((provider) => modelsFor(provider).map((model) => [provider, model] as const));
+  let last: unknown;
+  for (const [provider, model] of models) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try { return await providerQueues[provider].run(() => requestPlainText(prompt, provider.toLowerCase(), model)); }
+      catch (error) { last = error; if (!shouldRetry(error)) break; if (attempt < 2) await sleep(Math.min(8_000, 500 * 2 ** attempt + Math.random() * 250)); }
     }
-    throw last instanceof Error ? last : new Error('AI generation failed.');
-  });
+  }
+  throw last instanceof Error ? last : new Error('AI generation failed.');
 }
 
 export async function rewriteResume(resumeText: string, jobDescription: string) {
@@ -136,36 +181,118 @@ function normalize(raw: unknown): ResumeAudit {
   };
 }
 
-export async function analyzeResume(input: { resumeText: string; jobDescription?: string; company?: string; jobTitle?: string }) {
-  const provider = (process.env.AI_PROVIDER ?? 'gemini').toLowerCase();
-  const model = provider === 'grok' ? process.env.GROK_MODEL ?? 'grok-3-mini' : process.env.GEMINI_MODEL ?? 'gemini-3.8-flash';
-  const cacheKey = createHash('sha256').update([input.resumeText, input.jobDescription ?? '', input.company ?? '', input.jobTitle ?? '', provider, model].join('\u0000')).digest('hex');
-  const cached = memoryCache.get(cacheKey);
-  if (cached) return { result: cached, cacheKey, provider, model, cacheHit: true };
-  const prompt = `${outputSpec}\n\nAudit this resume. Be careful to distinguish content analysis from layout analysis: extracted text cannot prove columns or visual font size. Overall ATS health should assess section conventions, contact readability, chronology, writing quality, measurable outcomes, and general role readiness. Match score is null when no job description is provided. ${input.company ? `Target company: ${input.company}.` : ''} ${input.jobTitle ? `Target role: ${input.jobTitle}.` : ''}\n\nJOB DESCRIPTION:\n${input.jobDescription?.slice(0, 18_000) || '[Not provided]'}\n\nRESUME TEXT:\n${input.resumeText.slice(0, 40_000)}`;
-  const text = await queue.run(async () => {
-    if (provider === 'grok') return requestGrok(prompt);
-    const primary = process.env.GEMINI_MODEL ?? 'gemini-3.8-flash';
-    const fallback = process.env.GEMINI_FALLBACK_MODEL ?? 'gemini-3.5-flash-lite';
-    let failure: unknown;
-    for (const currentModel of [primary, fallback]) {
-      for (let attempt = 0; attempt < 3; attempt++) {
-        try { return await requestGemini(prompt, currentModel); }
-        catch (error) {
-          failure = error;
-          const status = (error as Error & { status?: number }).status;
-          if (status && status !== 429 && status < 500) break;
-          if (attempt < 2) await sleep(Math.min(8_000, 500 * 2 ** attempt + Math.random() * 250));
-        }
-      }
+function parseAudit(text: string): ResumeAudit {
+  let raw: unknown;
+  try { raw = JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, '').trim()); }
+  catch { throw new Error('AI returned invalid JSON for the resume audit.'); }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('AI returned an invalid resume audit.');
+  const value = raw as Record<string, unknown>;
+  const competency = value.competency as Record<string, unknown> | undefined;
+  const keywords = value.keywords as Record<string, unknown> | undefined;
+  const competencyFields = ['parseability', 'keywordMatch', 'quantifiedImpact', 'clarity', 'domainRelevance'];
+  if (typeof value.overallScore !== 'number' || !Number.isFinite(value.overallScore)
+    || !competency || competencyFields.some((field) => typeof competency[field] !== 'number' || !Number.isFinite(competency[field]))
+    || !Array.isArray(value.sections) || !keywords || !Array.isArray(keywords.matched)
+    || !Array.isArray(keywords.missing) || !Array.isArray(keywords.weakPhrases)
+    || !Array.isArray(value.faults) || !Array.isArray(value.funnel) || !Array.isArray(value.companies)) {
+    throw new Error('AI returned an incomplete resume audit.');
+  }
+  return normalize(raw);
+}
+
+async function analyzeWithGemini(prompt: string, maxAttempts = 3): Promise<{ provider: AIProvider; model: string; result: ResumeAudit }> {
+  const models = modelsFor('GEMINI');
+  let last: unknown;
+  for (const model of models) {
+    let text: string | undefined;
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      try { text = await providerQueues.GEMINI.run(() => requestGemini(prompt, model)); break; }
+      catch (error) { last = error; if (!shouldRetry(error)) break; if (attempt < maxAttempts - 1) await sleep(Math.min(8_000, 500 * 2 ** attempt + Math.random() * 250)); }
     }
-    throw failure instanceof Error ? failure : new Error('AI analysis failed.');
-  });
-  let parsed: unknown;
-  try { parsed = JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, '')); }
-  catch { throw new Error('The AI provider returned an unreadable report. Please try again.'); }
-  const result = normalize(parsed);
-  memoryCache.set(cacheKey, result);
+    if (!text) continue;
+    try { return { provider: 'GEMINI', model, result: parseAudit(text) }; }
+    catch (error) { last = error; }
+  }
+  throw last instanceof Error ? last : new Error('Gemini resume analysis failed.');
+}
+
+async function analyzeWithGrok(prompt: string, maxAttempts = 3): Promise<{ provider: AIProvider; model: string; result: ResumeAudit }> {
+  let last: unknown;
+  for (const model of modelsFor('GROK')) {
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      try {
+        const text = await providerQueues.GROK.run(() => requestGrok(prompt, model));
+        return { provider: 'GROK', model, result: parseAudit(text) };
+      } catch (error) { last = error; if (!shouldRetry(error)) break; if (attempt < maxAttempts - 1) await sleep(Math.min(8_000, 500 * 2 ** attempt + Math.random() * 250)); }
+    }
+  }
+  throw last instanceof Error ? last : new Error('Grok resume analysis failed.');
+}
+
+function rankAudit(result: ResumeAudit, hasJobDescription: boolean): number {
+  const dimensions = Object.values(result.competency);
+  const competencyAverage = dimensions.reduce((sum, score) => sum + score, 0) / dimensions.length;
+  const core = hasJobDescription
+    ? result.overallScore * .45 + (result.matchScore ?? result.overallScore) * .35 + competencyAverage * .20
+    : result.overallScore * .65 + competencyAverage * .35;
+  const coherencePenalty = Math.min(38, Math.abs(result.overallScore - competencyAverage) * .48
+    + (hasJobDescription && result.matchScore !== null ? Math.abs(result.matchScore - result.competency.keywordMatch) * .18 : 0));
+  const coverage = Math.min(100, Math.min(result.sections.length, 6) * 10
+    + (result.keywords.matched.length + result.keywords.missing.length + result.keywords.weakPhrases.length > 0 ? 15 : 0)
+    + (result.faults.length > 0 ? 10 : 0) + (result.funnel.length > 0 ? 10 : 0) + (result.companies.length > 0 ? 5 : 0)
+    + (hasJobDescription && result.matchScore !== null ? 10 : 0));
+  return Math.round(Math.max(0, Math.min(100, core * .78 + (100 - coherencePenalty) * .14 + coverage * .08)));
+}
+
+export function getAIProviderLabel(): string {
+  const configured = configuredProviders();
+  if (configured.length === 2 && process.env.AI_COMPARE_MODELS?.toLowerCase() !== 'false') return 'Gemini + Grok · compare and select';
+  if (configured.length === 2) return `${preferredProvider()} primary · other provider fallback`;
+  if (configured.length === 1) return `${configured[0]} · fallback enabled`;
+  return 'No AI provider configured';
+}
+
+export async function analyzeResume(input: { resumeText: string; jobDescription?: string; company?: string; jobTitle?: string }) {
+  const configured = configuredProviders();
+  if (!configured.length) throw new Error('AI is not configured. Add GEMINI_API_KEY or GROK_API_KEY to the server environment.');
+  const compare = configured.length === 2 && process.env.AI_COMPARE_MODELS?.toLowerCase() !== 'false';
+  const preference = preferredProvider();
+  const ordered = [preference, ...configured.filter((provider) => provider !== preference)].filter((provider) => configured.includes(provider));
+  const cacheKey = createHash('sha256').update([
+    input.resumeText, input.jobDescription ?? '', input.company ?? '', input.jobTitle ?? '',
+    `compare:${compare}`, ...ordered.map((provider) => `${provider}:${modelsFor(provider).join(',')}`),
+  ].join('\u0000')).digest('hex');
+  const cached = memoryCache.get(cacheKey);
+  if (cached) return { ...cached, cacheKey, cacheHit: true };
+
+  const prompt = `${outputSpec}\n\nAudit this resume. Be careful to distinguish content analysis from layout analysis: extracted text cannot prove columns or visual font size. Overall ATS health should assess section conventions, contact readability, chronology, writing quality, measurable outcomes, and general role readiness. Match score is null when no job description is provided. ${input.company ? `Target company: ${input.company}.` : ''} ${input.jobTitle ? `Target role: ${input.jobTitle}.` : ''}\n\nJOB DESCRIPTION:\n${input.jobDescription?.slice(0, 18_000) || '[Not provided]'}\n\nRESUME TEXT:\n${input.resumeText.slice(0, 40_000)}`;
+  const analyzeProvider = (provider: AIProvider, dualRun = compare) => provider === 'GEMINI'
+    ? analyzeWithGemini(prompt, dualRun ? 1 : 3)
+    : analyzeWithGrok(prompt, dualRun ? 1 : 3);
+  const candidates: Awaited<ReturnType<typeof analyzeWithGemini>>[] = [];
+  let mode: AIComparison['mode'] = 'single';
+
+  if (compare) {
+    const attempts = await Promise.allSettled(ordered.map((provider) => analyzeProvider(provider, true)));
+    for (const attempt of attempts) if (attempt.status === 'fulfilled') candidates.push(attempt.value);
+    if (candidates.length === 2) mode = 'dual';
+  } else {
+    for (const [index, provider] of ordered.entries()) {
+      try { candidates.push(await analyzeProvider(provider, false)); mode = index === 0 ? 'single' : 'fallback'; break; }
+      catch { /* Try the other configured provider. */ }
+    }
+  }
+  if (!candidates.length) throw new Error('Both configured AI providers were unavailable or returned an invalid audit. Please try again shortly.');
+
+  const ranked = candidates.map((candidate) => ({ ...candidate, qualityScore: rankAudit(candidate.result, Boolean(input.jobDescription?.trim())) }));
+  ranked.sort((left, right) => right.qualityScore - left.qualityScore || Number(right.provider === preference) - Number(left.provider === preference));
+  const selected = ranked[0];
+  const comparison: AIComparison = {
+    mode, selectedProvider: selected.provider, selectedModel: selected.model,
+    candidates: ranked.map(({ provider, model, qualityScore }) => ({ provider, model, qualityScore })),
+  };
+  const value: CachedAudit = { result: selected.result, provider: selected.provider, model: selected.model, comparison };
+  memoryCache.set(cacheKey, value);
   if (memoryCache.size > 500) memoryCache.delete(memoryCache.keys().next().value!);
-  return { result, cacheKey, provider: provider.toUpperCase(), model, cacheHit: false };
+  return { ...value, cacheKey, cacheHit: false };
 }

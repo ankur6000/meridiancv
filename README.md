@@ -10,7 +10,7 @@ Requirements: Node.js 20 or newer and a MongoDB Atlas cluster.
 
 1. Install dependencies: `npm install`
 2. Create a local `.env` file (it is intentionally excluded from Git). Set `DATABASE_URL` to your MongoDB Atlas connection string and set a long random `JWT_SECRET`.
-3. Add an AI provider key (`GEMINI_API_KEY` by default; or set `AI_PROVIDER=grok` and `GROK_API_KEY`).
+3. Add `GEMINI_API_KEY`, `GROK_API_KEY`, or both. The current defaults are Gemini `gemini-3.8-flash` and Grok `grok-4.7`, and both model IDs are configurable. With both keys configured and `AI_COMPARE_MODELS=true`, each ATS scan runs both providers and selects the stronger structured report; if one provider fails, the available provider supplies the report. `AI_PROVIDER` sets the preferred provider when comparison is disabled and breaks score ties. The xAI API is usage-billed, so dual-provider scans consume usage from both accounts.
 4. Create the MongoDB collections/indexes and seed accounts:
    - `npm run db:push`
    - Run `npm run db:seed`. In development this creates the demo accounts below. To also create your own administrator, set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `.env` before seeding.
@@ -45,7 +45,7 @@ Configure the variables below in your local `.env` file. No environment files ar
 | Area | Variables |
 | --- | --- |
 | MongoDB Atlas and sessions | `DATABASE_URL`, `JWT_SECRET`, `PORT`, `CLIENT_ORIGIN`, `UPLOAD_DIR` |
-| AI | `AI_PROVIDER`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL`, `GROK_API_KEY`, `GROK_MODEL`, `AI_REQUESTS_PER_MINUTE` |
+| AI | `AI_PROVIDER`, `AI_COMPARE_MODELS`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL`, `GROK_API_KEY`, `GROK_MODEL`, `GROK_FALLBACK_MODEL`, `AI_REQUESTS_PER_MINUTE`, `GEMINI_REQUESTS_PER_MINUTE`, `GROK_REQUESTS_PER_MINUTE`, `AI_PROVIDER_TIMEOUT_MS` |
 | Google sign-in | `VITE_GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_ID` |
 | Email codes and contact form | `RESEND_API_KEY`, `EMAIL_FROM` |
 | SabPaisa PG 3.0 | `SABPAISA_API_KEY`, `SABPAISA_SECRET_KEY`, `SABPAISA_MERCHANT_ID`, `SABPAISA_BASE_URL`, `SABPAISA_RETURN_URL`, `SABPAISA_WEBHOOK_SECRET` |

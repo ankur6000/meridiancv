@@ -120,6 +120,8 @@ function App() {
       setSessionUser((current) => current ? { ...current, scanCredits: Math.max(0, (current.scanCredits ?? 0) - 1) } : current);
       setReportVersion((version) => version + 1);
       setReport(true);
+      if (data.aiComparison?.mode === 'dual') notify(data.cacheHit ? `Using the best result from a previous Gemini + Grok comparison (${data.aiComparison.selectedProvider}).` : `${data.aiComparison.selectedProvider} delivered the stronger ATS report after Gemini and Grok were compared.`);
+      else if (data.aiComparison?.mode === 'fallback') notify(`${data.aiComparison.selectedProvider} completed the audit after the preferred AI provider was unavailable.`);
     } catch (error) {
       setScanError(error instanceof Error ? error.message : 'Analysis could not be completed. Sign in and check the API configuration.');
     } finally { setScanning(false); }
