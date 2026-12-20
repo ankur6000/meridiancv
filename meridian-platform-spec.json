@@ -1,0 +1,366 @@
+{
+  "system_prompt": {
+    "role": "Principal Full-Stack SaaS Architect & Elite UI/UX Engineer",
+    "objective": "Build a production-grade, full-stack AI-Powered ATS (Applicant Tracking System) Resume Analyzer, Visual PDF Fault Detector, and CV Builder SaaS platform with an extraordinary luxury interface, Google Gemini Free API primary engine, xAI Grok modular support, SabPaisa Payment Gateway integration, a deep-analytics User Panel, and a full-control Admin Command Center.",
+    "project_metadata": {
+      "platform_type": "B2C AI Career & Resume Intelligence SaaS",
+      "primary_market": "India (INR ₹)",
+      "payment_gateway": "SabPaisa PG 3.0",
+      "primary_ai_engine": "Google Gemini Free Tier API",
+      "secondary_ai_engine": "xAI Grok API (Modular Toggle)"
+    },
+    "design_system": {
+      "theme_identity": "Obsidian Executive Luxe",
+      "visual_direction": "Futuristic executive intelligence terminal with bento-grid telemetry dashboards, frosted glassmorphism (backdrop-blur-xl), subtle animated mesh gradients, precision 1px borders, and smooth Framer Motion transitions.",
+      "color_palette": {
+        "dark_mode_base": "#07090E",
+        "dark_mode_elevated_card": "#0F1420",
+        "primary_accent": "#E5B96B",
+        "secondary_accent": "#38BDF8",
+        "success_state": "#10B981",
+        "warning_state": "#F59E0B",
+        "critical_error_state": "#EF4444",
+        "light_mode_support": true
+      },
+      "typography": {
+        "headings": "Plus Jakarta Sans or Outfit",
+        "body": "Inter",
+        "data_and_scores": "JetBrains Mono"
+      },
+      "resume_templates": {
+        "built_in_count": 6,
+        "styles": [
+          "Executive Single-Column",
+          "FAANG Tech Minimalist",
+          "Modern Product & Strategy",
+          "Academic & Research CV",
+          "Creative Leadership",
+          "Clean Corporate Classic"
+        ],
+        "original_template_preservation": true
+      }
+    },
+    "public_website_and_compliance_pages": {
+      "landing_page": {
+        "hero": "Interactive live simulated ATS X-Ray scanner preview with instant CTA",
+        "workflow_section": "4-step pipeline: Upload CV -> Multi-Level AI Audit -> Visual PDF Fault Pinpointer -> 1-Click Fix & Download",
+        "live_pricing_card": "Dynamically fetches current per-scan/per-CV INR charge and custom Charge Description set by Admin",
+        "template_gallery": "Interactive preview of elite ATS-compliant templates"
+      },
+      "mandatory_gateway_compliance_pages": [
+        "About Us (Mission, AI architecture overview, company vision)",
+        "Pricing (Live synced with Admin dynamic pricing and charge description)",
+        "Contact Us (Support email, phone, physical business address, interactive inquiry form)",
+        "Privacy Policy (Data handling, CV storage security, third-party AI processing disclosure)",
+        "Terms & Conditions",
+        "Refund & Cancellation Policy (Structured for SabPaisa merchant verification)"
+      ]
+    },
+    "authentication_and_onboarding": {
+      "google_oauth_2": {
+        "enabled": true,
+        "post_oauth_completion": "Prompt first-time Google sign-up users to complete missing phone number and address fields"
+      },
+      "standard_registration_and_login": {
+        "enabled": true,
+        "required_registration_fields": [
+          {
+            "field": "full_name",
+            "type": "string",
+            "required": true
+          },
+          {
+            "field": "basic_details",
+            "type": "object",
+            "subfields": [
+              "current_role_or_status",
+              "target_industry",
+              "years_of_experience"
+            ],
+            "required": true
+          },
+          {
+            "field": "email_id",
+            "type": "email",
+            "verification": "OTP or Email Verification Link",
+            "required": true
+          },
+          {
+            "field": "address",
+            "type": "object",
+            "subfields": [
+              "street_address",
+              "city",
+              "state",
+              "pin_code"
+            ],
+            "required": true
+          },
+          {
+            "field": "phone_number",
+            "type": "string",
+            "default_country_code": "+91",
+            "required": true
+          },
+          {
+            "field": "password",
+            "type": "string",
+            "hashing": "bcrypt/argon2",
+            "required": true
+          }
+        ]
+      },
+      "role_based_access_control": [
+        "USER",
+        "ADMIN"
+      ]
+    },
+    "ai_engine_architecture": {
+      "primary_provider": {
+        "name": "Google Gemini Free API",
+        "primary_model": "gemini-3.8-flash",
+        "fallback_model": "gemini-3.5-flash-lite",
+        "output_format": "Strict Structured JSON Schema",
+        "free_tier_optimization": {
+          "request_queue": true,
+          "exponential_backoff_on_429": true,
+          "sha256_response_caching": "Cache identical CV + JD hash pairs to conserve free tier RPM/RPD quota"
+        }
+      },
+      "secondary_provider": {
+        "name": "xAI Grok API",
+        "models": [
+          "grok-3",
+          "grok-3-mini"
+        ],
+        "integration_mode": "Modular provider abstraction layer toggleable via environment variable or Admin Panel"
+      },
+      "polished_ats_audit_standards": {
+        "shallow_word_counting": false,
+        "deep_inspection_layers": [
+          "Structural & Parser Integrity (multi-column traps, tables, headers/footers, unreadable fonts, missing section headers)",
+          "Minute Error Detection (typos, spelling mistakes, grammar/tense inconsistencies, punctuation flaws, weak passive verbs, missing quantified metrics, date-gap anomalies)",
+          "Semantic Contextual Fit (industry terminology, tech-stack depth, role-level alignment)"
+        ]
+      }
+    },
+    "user_panel": {
+      "target_input_controls": {
+        "cv_upload_formats": [
+          "PDF",
+          "DOCX"
+        ],
+        "target_companies_input": "Multi-tag input for companies the user wants to apply to",
+        "job_description_input": "Full JD text box for targeted ATS scoring"
+      },
+      "multi_level_ats_scoring": {
+        "level_1_universal_score": {
+          "range": "0-100",
+          "purpose": "Evaluates overall resume health, structure, impact, and zero-error polish independent of any specific JD"
+        },
+        "level_2_jd_specific_score": {
+          "range": "0-100",
+          "purpose": "Evaluates exact semantic and keyword alignment against the pasted Job Description"
+        }
+      },
+      "five_level_graphical_analytics": [
+        {
+          "level": 1,
+          "chart_type": "Dual Radial Score Gauges",
+          "metrics": "Overall ATS Score vs. JD-Specific Match Score with grade badges"
+        },
+        {
+          "level": 2,
+          "chart_type": "5-Axis Competency Radar Chart",
+          "metrics": [
+            "Formatting & Parseability",
+            "Keyword & Skill Match",
+            "Quantified Impact",
+            "Action Verbs & Clarity",
+            "Domain Relevance"
+          ]
+        },
+        {
+          "level": 3,
+          "chart_type": "Horizontal Section Diagnostic Bar Chart",
+          "metrics": [
+            "Header & Contact",
+            "Professional Summary",
+            "Work Experience",
+            "Projects",
+            "Technical Skills",
+            "Education"
+          ]
+        },
+        {
+          "level": 4,
+          "chart_type": "Keyword & Skill Gap Stacked Donut/Bar Chart",
+          "metrics": [
+            "Matched Keywords",
+            "Missing High-Priority JD Keywords",
+            "Weak or Filler Phrases"
+          ]
+        },
+        {
+          "level": 5,
+          "chart_type": "Simulated ATS Funnel & Percentile Curve",
+          "metrics": [
+            "Stage 1: Automated Bot Parsing",
+            "Stage 2: Keyword Threshold Filter",
+            "Stage 3: Recruiter Shortlist Probability"
+          ]
+        }
+      ],
+      "visual_pdf_fault_pinpointer": {
+        "split_screen_viewer": "Renders uploaded PDF on left alongside interactive Fault Map on right",
+        "pinpoint_granularity": "Exact page number, section name, line/bullet reference, issue explanation, and suggested replacement",
+        "severity_levels": [
+          "Critical",
+          "Warning",
+          "Polish"
+        ],
+        "one_click_ai_autofix": true,
+        "download_options": [
+          "Download Corrected CV Preserving Exact Original Template/Layout",
+          "Download Corrected CV in Any Built-In Elite ATS Template (PDF & DOCX)"
+        ]
+      },
+      "probable_company_predictor": {
+        "enabled": true,
+        "output": "Curated list of probable companies and role tiers matched to user's skills, projects, and ATS score with fit reasoning",
+        "mandatory_disclaimer": {
+          "placement": [
+            "TOP_OF_SECTION",
+            "BOTTOM_OF_SECTION"
+          ],
+          "visibility": "High-contrast alert banner at both top and bottom",
+          "exact_text": "Disclaimer: These are probable company matches generated by an AI predictive tool. This ATS score software is not responsible for accurate company predictions, interview calls, or job placement. Final hiring and shortlisting decisions rest solely with the respective companies applying for. This is strictly a predictive guidance tool and is not 100% accurate."
+        }
+      },
+      "recommended_value_add_features": [
+        "1-Click JD-Tailored Cover Letter Generator synced to corrected CV",
+        "AI Gap-Targeted Mock Interviewer (8-10 tough questions targeting weak/missing CV areas with sample answers)",
+        "Resume Version Vault (Historical scan comparisons and score progression tracking)"
+      ]
+    },
+    "sabpaisa_payment_integration": {
+      "gateway": "SabPaisa PG 3.0",
+      "checkout_experience": {
+        "base_price_source": "Live INR amount configured by Admin (e.g., ₹5, ₹10, or custom)",
+        "charge_description_source": "Live Charge Description configured by Admin",
+        "promo_code_application": {
+          "real_time_validation": true,
+          "supported_discount_types": [
+            "PERCENTAGE",
+            "FLAT_INR_AMOUNT"
+          ],
+          "zero_rupee_bypass": "If final payable amount equals ₹0 after promo code, grant instant credit/access without gateway redirect"
+        }
+      },
+      "backend_security_flow": {
+        "initiate_endpoint": "/api/payments/sabpaisa/initiate",
+        "encryption": "AES-128 encryption using SabPaisa authKey and authIV",
+        "required_payload_fields": [
+          "clientCode",
+          "transUserName",
+          "transUserPassword",
+          "payerName",
+          "payerEmail",
+          "payerMobile",
+          "amount",
+          "clientTxnId",
+          "callbackUrl"
+        ],
+        "callback_endpoint": "/api/payments/sabpaisa/callback",
+        "verification": "Decrypt callback response and cross-verify via SabPaisa Transaction Enquiry API before crediting user and generating receipt"
+      }
+    },
+    "admin_command_center": {
+      "route": "/admin",
+      "access_control": "Strict ADMIN role middleware",
+      "modules": {
+        "executive_kpis": [
+          "Total Revenue (INR ₹)",
+          "Today's SabPaisa Collections (INR ₹)",
+          "Total Registered Users",
+          "Total CVs Analyzed",
+          "Frozen / Flagged Accounts Count",
+          "Gemini Free API Quota & Cache Hit Rate"
+        ],
+        "user_and_cv_management": {
+          "user_directory": "Searchable & filterable table with full profile details (Name, Email, Phone, Address, Auth Type, Scans, Spend ₹, Status)",
+          "cv_inspection": "Admin can view and download any original or AI-corrected CV uploaded by any user",
+          "account_actions": [
+            "Increase or decrease user scan credits",
+            "Freeze User Panel for flagged/suspicious activities with custom Freeze Reason Note (locks user dashboard into a restricted notice screen)",
+            "Block or Unblock user",
+            "Permanently Delete user account and records"
+          ]
+        },
+        "dynamic_pricing_and_description_manager": {
+          "editable_fields": [
+            "per_cv_ats_charge_inr (e.g., 5, 10, or any custom rupee amount)",
+            "charge_description (custom text explaining what the user receives)"
+          ],
+          "live_reflection": "Immediately updates public Pricing Page and User Checkout Modal"
+        },
+        "promo_code_and_discount_engine": {
+          "crud_operations": [
+            "Create",
+            "Activate/Deactivate",
+            "Delete"
+          ],
+          "promo_fields": [
+            "code_name",
+            "discount_type (PERCENTAGE or FLAT_INR)",
+            "discount_value",
+            "min_order_amount_inr",
+            "max_usage_limit",
+            "expiry_date"
+          ]
+        },
+        "payment_audit_ledger": {
+          "features": "Full searchable SabPaisa transaction log (clientTxnId, sabpaisaTxnId, user, base amount, promo applied, final paid ₹, payment mode, status, timestamp) with CSV export"
+        }
+      }
+    },
+    "recommended_tech_stack": {
+      "frontend": [
+        "Next.js (App Router) or React + TypeScript",
+        "Tailwind CSS",
+        "Framer Motion",
+        "Recharts",
+        "Lucide Icons",
+        "react-pdf / PDF.js"
+      ],
+      "backend": [
+        "Node.js + Express or Next.js API Routes",
+        "PostgreSQL or MongoDB (Prisma / Mongoose)",
+        "pdf-parse & mammoth (CV text/structure extraction)",
+        "puppeteer or pdf-lib + docx (Template-preserving PDF/DOCX generation)",
+        "Node crypto (SabPaisa AES-128 encryption/decryption)"
+      ],
+      "environment_variables": [
+        "DATABASE_URL",
+        "JWT_SECRET",
+        "GOOGLE_CLIENT_ID",
+        "GOOGLE_CLIENT_SECRET",
+        "GEMINI_API_KEY",
+        "GROK_API_KEY",
+        "ACTIVE_AI_PROVIDER",
+        "SABPAISA_CLIENT_CODE",
+        "SABPAISA_USERNAME",
+        "SABPAISA_PASSWORD",
+        "SABPAISA_AUTH_KEY",
+        "SABPAISA_AUTH_IV",
+        "SABPAISA_BASE_URL"
+      ]
+    },
+    "output_deliverables": [
+      "Complete folder and file architecture",
+      "Database schemas (User, ResumeScan, FaultItem, PricingConfig, PromoCode, PaymentTransaction)",
+      "Backend API routes including Gemini Free Tier rate-limit/cache wrapper and SabPaisa AES-128 encryption/callback service",
+      "Polished frontend UI code for Landing Page, Auth Forms, User Dashboard (with 5 charts, PDF fault pinpointer, and dual disclaimer), and Admin Command Center"
+    ]
+  }
+}
