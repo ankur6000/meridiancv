@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { createServer } from 'node:http';
 import path from 'node:path';
 import express from 'express';
 import cors from 'cors';
@@ -60,8 +61,28 @@ app.use((error: unknown, _req: express.Request, res: express.Response, _next: ex
   return res.status(500).json({ error: 'Unexpected server error. Please try again.' });
 });
 
-const port = Number(process.env.PORT ?? 4000);
-app.listen(port, () => console.log(`Meridian API listening on :${port}`));
+const configuredPort = Number(process.env.PORT);
+const port = Number.isInteger(configuredPort) && configuredPort > 0 && configuredPort <= 65535
+  ? configuredPort
+  : process.env.NODE_ENV === 'production' ? 10000 : 4000;
+const server = createServer(app);
+server.keepAliveTimeout = 65_000;
+server.headersTimeout = 70_000;
+server.on('error', (error) => {
+  console.error('[server] HTTP listener failed:', error);
+  process.exitCode = 1;
+});
+server.listen(port, '0.0.0.0', () => console.log(`Meridian API listening on 0.0.0.0:${port} (Node ${process.version})`));
+const shutdown = (signal: string) => {
+  console.log(`[server] ${signal} received; draining HTTP requests.`);
+  server.close((error) => {
+    if (error) { console.error('[server] HTTP shutdown failed:', error); process.exitCode = 1; }
+    void prisma.$disconnect().catch((disconnectError) => console.error('[server] Database disconnect failed:', disconnectError));
+  });
+  server.closeIdleConnections();
+};
+process.once('SIGTERM', () => shutdown('SIGTERM'));
+process.once('SIGINT', () => shutdown('SIGINT'));
 if (hasMongoDatabaseUrl() && !isLocalDemoEnabled()) {
   const runPurge = () => { void runAutoPurge(prisma).catch((error) => console.error('[retention] CV purge failed:', error instanceof Error ? error.message : error)); };
   runPurge();
