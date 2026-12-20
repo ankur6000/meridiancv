@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { motion } from 'framer-motion';
 import { GoogleLogin } from '@react-oauth/google';
-import { ArrowRight, LockKeyhole, X } from 'lucide-react';
+import { ArrowRight, Eye, EyeOff, LockKeyhole, X } from 'lucide-react';
 
 export type AuthMode = 'login' | 'admin-login' | 'register' | 'profile' | 'verify' | 'forgot' | 'reset';
 export type SessionUser = { id: string; fullName: string; email: string; role: 'USER' | 'ADMIN'; status?: string; freezeReason?: string | null; scanCredits?: number };
@@ -14,6 +14,8 @@ export default function AuthModal({ mode, setMode, onAuthenticated }: { mode: Au
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [success, setSuccess] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const lightTheme = mode !== 'admin-login' && window.localStorage.getItem('meridian-theme') === 'light';
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault(); setError(''); setSuccess(''); setBusy(true);
@@ -66,9 +68,10 @@ export default function AuthModal({ mode, setMode, onAuthenticated }: { mode: Au
     forgot: ['Reset your password.', 'We’ll send you a secure reset code.'],
     reset: ['Choose a new password.', `Enter the code sent to ${email}.`],
   };
+  const passwordField = (name: string, label: string, autoComplete: string, minLength?: number) => <label className="auth-password-label">{label}<span className="auth-password-wrap"><input name={name} type={showPassword ? 'text' : 'password'} required minLength={minLength} autoComplete={autoComplete} placeholder={minLength ? 'At least 10 characters' : 'Your password'} /><button type="button" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? 'Hide password' : 'Show password'} title={showPassword ? 'Hide password' : 'Show password'}>{showPassword ? <EyeOff size={17}/> : <Eye size={17}/>}</button></span></label>;
 
-  return <motion.div className="auth-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onMouseDown={(e) => { if (e.target === e.currentTarget) setMode(null); }}>
-    <motion.div className={`auth-modal ${mode === 'admin-login' ? 'admin-auth-modal' : ''}`} initial={{ opacity: 0, y: 14, scale: .98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 8 }}>
+  return <motion.div className={`auth-backdrop ${lightTheme ? 'auth-backdrop-light' : ''}`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onMouseDown={(e) => { if (e.target === e.currentTarget) setMode(null); }}>
+    <motion.div className={`auth-modal ${mode === 'admin-login' ? 'admin-auth-modal' : ''} ${lightTheme ? 'auth-light' : ''}`} initial={{ opacity: 0, y: 14, scale: .98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 8 }}>
       <button className="auth-close" onClick={() => setMode(null)} aria-label="Close"><X size={17} /></button>
       <div className="auth-brand"><div className="brand-mark"><span>m</span><i /></div><span className="brand-name">meridian<span className="brand-dot">.</span></span></div>
       <div className="eyebrow auth-eyebrow"><span /> {mode === 'admin-login' ? 'MERIDIAN COMMAND CENTER · AUTHORIZED ACCESS' : 'SECURE CAREER WORKSPACE'}</div><h2>{titles[mode][0]}</h2><p className="auth-intro">{titles[mode][1]}</p>
@@ -80,12 +83,12 @@ export default function AuthModal({ mode, setMode, onAuthenticated }: { mode: Au
           {mode === 'register' && <label>Email address<input name="email" type="email" required autoComplete="email" placeholder="you@example.com" onChange={(e) => setEmail(e.target.value)} /></label>}
           <div className="auth-two"><label>Phone number<input name="phone" required defaultValue="+91 " placeholder="+91 98765 43210" /></label><label>Street address<input name="street" required placeholder="Street and building" /></label></div>
           <div className="auth-three"><label>City<input name="city" required placeholder="City" /></label><label>State<input name="state" required placeholder="State" /></label><label>PIN code<input name="postalCode" required placeholder="PIN code" /></label></div>
-          {mode === 'register' && <label>Password<input name="password" type="password" required minLength={10} autoComplete="new-password" placeholder="At least 10 characters" /></label>}
+          {mode === 'register' && passwordField('password', 'Password', 'new-password', 10)}
         </>}
         {(mode === 'login' || mode === 'admin-login' || mode === 'forgot') && <label>Email address<input name="email" type="email" required autoComplete="email" placeholder="you@example.com" onChange={(e) => setEmail(e.target.value)} /></label>}
-        {(mode === 'login' || mode === 'admin-login') && <label>Password<input name="password" type="password" required autoComplete="current-password" placeholder="Your password" /></label>}
+        {(mode === 'login' || mode === 'admin-login') && passwordField('password', 'Password', 'current-password')}
         {mode === 'verify' && <><label>Six-digit verification code<input name="code" inputMode="numeric" maxLength={6} required value={code || devOtp} onChange={(e) => setCode(e.target.value)} placeholder="000000" /></label>{devOtp && <div className="dev-code">Development code: <b>{devOtp}</b></div>}</>}
-        {mode === 'reset' && <><label>Six-digit reset code<input name="code" inputMode="numeric" maxLength={6} required value={code || devOtp} onChange={(e) => setCode(e.target.value)} placeholder="000000" /></label><label>New password<input name="password" type="password" required minLength={10} autoComplete="new-password" placeholder="At least 10 characters" /></label>{devOtp && <div className="dev-code">Development code: <b>{devOtp}</b></div>}</>}
+        {mode === 'reset' && <><label>Six-digit reset code<input name="code" inputMode="numeric" maxLength={6} required value={code || devOtp} onChange={(e) => setCode(e.target.value)} placeholder="000000" /></label>{passwordField('password', 'New password', 'new-password', 10)}{devOtp && <div className="dev-code">Development code: <b>{devOtp}</b></div>}</>}
         {error && <div className="auth-error">{error}</div>}{success && <div className="auth-success">{success}</div>}
         <button className="button button-primary auth-submit" disabled={busy}>{busy && <span className="spinner" />}{mode === 'register' ? 'Create account' : mode === 'profile' ? 'Finish profile' : mode === 'verify' ? 'Verify email' : mode === 'forgot' ? 'Send reset code' : mode === 'reset' ? 'Update password' : mode === 'admin-login' ? 'Sign in to admin panel' : 'Sign in'}<ArrowRight size={14} /></button>
       </form>
